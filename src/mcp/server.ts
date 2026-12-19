@@ -2,8 +2,8 @@
  * Glintbase MCP Server Engine (ARS 3.3)
  *
  * Implements the Anthropic Model Context Protocol server exposing:
- * - 13 glintbase_* agent tools
- * - 8 bundled skills as Prompts & Resources
+ * - 14 glintbase_* agent tools (see tools/index.ts)
+ * - The bundled skills served by skills/index.ts, as Prompts & Resources
  * - Dual transport: Stdio (default for Cursor/Claude Code) & Streamable HTTP SSE
  */
 

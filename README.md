@@ -1,6 +1,6 @@
 # @glintbase/cli
 
-> **Glintbase Agent Harness (ARS 3.3)** — Autonomous Agent-Readiness Auditor, Flight Simulator & CI Drift Shield.
+> **Glintbase Agent Harness (ARS 3.3)** — Autonomous Agent-Readiness Auditor & CI Drift Shield.
 >
 > Scores with [`@glintbase/scanner-core`](https://www.npmjs.com/package/@glintbase/scanner-core), the same ARS 3.3 engine as [scan.glintbase.dev](https://scan.glintbase.dev).
 
@@ -8,7 +8,7 @@
 [![Smithery Badge](https://smithery.ai/badge/@glintbase/cli)](https://smithery.ai/server/@glintbase/cli)
 [![Glama](https://glama.ai/mcp/servers/athertech/glintbase-cli/badges/score.svg)](https://glama.ai/mcp/servers/athertech/glintbase-cli)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-163%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-152%20passing-brightgreen.svg)](tests/)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-blue.svg)](https://nodejs.org)
 
 ---
@@ -17,13 +17,13 @@
 
 AI coding agents (**Claude Code**, **Cursor**, **Codex**, **Antigravity**, **OpenCode**) and autonomous answer engines (**ChatGPT Search**, **Perplexity**) are rapidly becoming the primary consumers of web documentation, SDKs, and developer APIs. 
 
-However, **90%+ of web services fail when accessed by autonomous agents**:
+Many web services break in predictable ways when agents use them:
 - Non-existent doc paths return **HTTP 200 Single-Page Application (SPA) HTML shells**, causing agents to hallucinate non-existent API parameters.
 - APIs hide authentication requirements behind human web dashboards instead of machine-readable **`auth.md`** handbooks.
 - Sites lack standardized **Model Context Protocol (MCP)** endpoints, forcing agents to burn tens of thousands of tokens scraping HTML.
 - `robots.txt` files unintentionally block AI agent user-agents.
 
-**Glintbase is the engineering infrastructure layer that audits, simulates, and remediates software for autonomous agents.**
+**Glintbase audits and remediates software for autonomous agents.** To watch real agent harnesses work through a site, see the Live Agent Race at [scan.glintbase.dev/race](https://scan.glintbase.dev/race).
 
 ---
 
@@ -60,8 +60,7 @@ npx skills add athertech/glintbase-cli
 | **`agent-auth`** | `skills/agent-auth` | Machine authentication handbook, WorkOS `auth.md`, and OAuth2 client credentials |
 | **`streamable-mcp`** | `skills/streamable-mcp` | Production streamable HTTP MCP server architecture under Anthropic MCP standard |
 | **`webmcp`** | `skills/webmcp` | Client-side tool registration via `window.modelContext` for browser-operating agents |
-| **`token-tax-schema`** | `skills/token-tax-schema` | Eliminating prompt bloat and ambiguous OpenAPI/MCP schemas that trigger hallucinations |
-| **`flight-simulator`** | `skills/flight-simulator` | Interpreting synthetic coding agent runs across Claude Code, Cursor, and Perplexity personas |
+| **`token-tax-schema`** | `skills/token-tax-schema` | Keeping docs lean and OpenAPI/MCP schemas explicit (descriptions, types, required lists) |
 | **`ci-drift-shield`** | `skills/ci-drift-shield` | Automated GitHub Actions workflow to block score regressions and post interactive PR comments |
 
 ---
@@ -93,9 +92,6 @@ Executes the comprehensive **ARS 3.3** (Agent Readiness Standard) audit across t
 # Basic audit
 glintbase audit https://api.example.com
 
-# Audit with embedded Agent Flight Simulator
-glintbase audit https://api.example.com --simulate
-
 # Export comprehensive executive Markdown audit report
 glintbase audit https://api.example.com --report report.md
 
@@ -112,39 +108,7 @@ run against public hosts.
 
 ---
 
-### 2. `glintbase simulate [target]`
-Empirical **Autonomous Agent Flight Simulator**. Evaluates how real agent personas navigate, ingest, authenticate, execute tools, and recover from errors against your target.
-
-```bash
-# Simulate using Claude Code persona (200k context)
-glintbase simulate https://api.example.com --agent claude-code
-
-# Simulate using Cursor IDE persona (128k context)
-glintbase simulate . --agent cursor
-
-# Test a custom natural language mission intent
-glintbase simulate https://api.example.com -i "query recent invoice status"
-
-# Dry-run mutation safety (safe by default, passes synthetic dry-runs)
-glintbase simulate https://api.example.com -i "delete database cluster"
-
-# Authorize live network mutations if desired
-glintbase simulate https://api.example.com --allow-mutations
-
-# Machine-readable JSON telemetry for pipelines
-glintbase simulate https://api.example.com --json
-```
-
-**Simulator Capabilities:**
-- **Personas Supported**: `claude-code`, `cursor`, `perplexity`.
-- **Multi-Modal Visual Engine**: In-chat SVG journey trees (`image/svg+xml`) rendered inline for Claude/Cursor, plus deflated `#data=` state hash links for instant interactive cockpit replay at `https://scan.glintbase.dev/simulate#data=...`.
-- **Token Tax & Dollar Cost**: Real-time dollar cost calculated per agent session ($3/M in, $15/M out).
-- **Schema Friction Index**: 0 (Flawless) to 100 (Hostile) scoring tool input schemas for missing required parameters, parameter/description unit contradictions, and ambiguous types.
-- **Counterfactual "What-If" Sandbox**: Mounts virtual fixes in-memory to prove exact token savings and latency reductions before touching disk.
-
----
-
-### 3. `glintbase fix [target]`
+### 2. `glintbase fix [target]`
 Autonomous doctor and code remediation engine. Synthesizes living agent specifications and patches directly into your project.
 
 ```bash
@@ -168,7 +132,7 @@ glintbase fix --branch glintbase/agent-readiness
 
 ---
 
-### 4. `glintbase ci [url]`
+### 3. `glintbase ci [url]`
 Enterprise CI/CD quality gate and PR drift detector for GitHub Actions, GitLab CI, and CircleCI.
 
 ```bash
@@ -181,10 +145,10 @@ glintbase ci . --fail-under 75 --pr-drift
 
 ---
 
-### 5. `glintbase mcp`
+### 4. `glintbase mcp`
 Launch the official **Glintbase Model Context Protocol (MCP)** Server for AI coding agents (**Claude Code**, **Cursor**, **Windsurf**, **Antigravity**).
 
-Delivers **17 composable production tools** and **9 bundled skills**:
+Delivers **14 tools** and **7 bundled skills**. Every number a tool returns is either measured (a real HTTP request or file read) or labelled as an estimate with its method.
 
 ```bash
 # Default: Stdio transport for IDE integration (Claude Code, Cursor)
@@ -227,23 +191,20 @@ glintbase mcp lint https://api.example.com/api/mcp --json
 }
 ```
 
-#### The 17 MCP Tools Available to Your Agent:
+#### The 14 MCP Tools Available to Your Agent:
 - `glintbase_audit`: Full ARS 3.3 audit across 4 layers (Discovery, Access, Usability, Payments), with `score_version` and evidence coverage.
-- `glintbase_get_score`: Ultra-compact score card (<200 tokens).
-- `glintbase_discover_surfaces`: Discovers all machine entrypoints (`robots.txt`, `llms.txt`, `auth.md`, `ard.json`, `/api/mcp`).
-- `glintbase_simulate_flight`: Multi-agent flight simulator with structured failure diagnostics.
-- `glintbase_counterfactual_proof`: Side-by-side empirical proof card of token & latency savings.
-- `glintbase_calculate_token_tax`: Prompt bloat & context window burn multiplier calculator.
-- `glintbase_check_schema_friction`: OpenAPI/MCP parameter hallucination risk index.
-- `glintbase_generate_artifact`: Living artifact synthesizer with in-memory `ArsSandbox` validation (`robots`, `llms`, `auth`, `mcp`, `not-found`, `middleware`).
-- `glintbase_sandbox_validate`: In-memory virtual AST evaluation before writing to disk.
-- `glintbase_inspect_webmcp`: Client-side WebMCP `window.modelContext` and DOM inspector.
-- `glintbase_ci_gate`: Zero-drift CI quality gate with PR markdown comments.
-- `glintbase_get_skill` / `glintbase_install_skill`: Query or scaffold 9 bundled skills directly into repository.
-- `glintbase_audit_canaries`: Anti-SPA 404 canary auditor detecting soft-200 leaks that induce agent hallucinations.
-- `glintbase_verify_agent_auth`: WorkOS `auth.md` & RFC 9728 machine client credentials validator.
-- `glintbase_audit_mutation_safety`: Audits state-changing POST/PUT/DELETE endpoints for `Idempotency-Key` locks.
-- `glintbase_compliance_report`: Executive Board-Ready OWASP LLM Top 10 & ISO/IEC 42001 governance report.
+- `glintbase_get_score`: Compact score card.
+- `glintbase_discover_surfaces`: Which agent entrypoint files exist in a codebase (`robots.txt`, `llms.txt`, `auth.md`, `ard.json`, `/api/mcp`, WebMCP, OpenAPI).
+- `glintbase_measure_doc_size`: Bytes and characters of each markdown doc, read from disk, plus an estimated token count (chars / 4, labelled as an estimate). A cost is shown only if you pass a price.
+- `glintbase_lint_schemas`: Static lint of the OpenAPI operations and MCP tool `inputSchema`s the project declares, each issue with its file and JSON location. Reports nothing when no schema file exists.
+- `glintbase_generate_artifact`: Generate an agent artifact (`robots`, `llms`, `auth`, `mcp`, `not-found`, `middleware`, ...) with structural pre-flight checks in memory.
+- `glintbase_sandbox_validate`: Structural pre-flight checks (parse, required keys, required substrings) on proposed files before writing to disk.
+- `glintbase_inspect_webmcp`: Text check of a WebMCP provider component for `modelContext`, `registerTool` and `modelContextReady`.
+- `glintbase_ci_gate`: CI score threshold plus git drift check, with PR markdown.
+- `glintbase_get_skill` / `glintbase_install_skill`: Read or install a bundled skill.
+- `glintbase_audit_canaries`: Soft-404 check. For a URL, one real request to a nonexistent path and its real status (`UNREACHABLE` if no response). For a directory, whether a 404 handler file exists; no status code is reported.
+- `glintbase_verify_agent_auth`: What `auth.md` documents (schemes and endpoints it mentions), plus a real GET of the RFC 9728 discovery document for URLs.
+- `glintbase_audit_mutation_safety`: State-changing routes and whether each handler's source mentions an idempotency key (a text match, not proof of enforcement).
 
 ---
 

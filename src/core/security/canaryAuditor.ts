@@ -1,22 +1,43 @@
 /**
- * Glintbase Anti-SPA 404 Canary Auditor.
- * Detects soft-200 SPA leaks that cause autonomous AI agents to hallucinate fake APIs.
- * Supports both white-box AST inspection and black-box canary probing.
+ * Glintbase soft-404 canary check.
+ *
+ * URL target: requests one random path that should not exist and reports the HTTP status
+ * the server actually returned. A 200 with an HTML shell is a soft-404.
+ *
+ * Directory target: no request is made. It reports whether a dedicated 404 handler file
+ * exists. That is a file check, not a status measurement, so no status code is reported.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fetchResource } from '@glintbase/scanner-core';
 
+export type CanaryVerdict =
+  | 'SECURE'            // URL: canary path returned 404 or 410
+  | 'CRITICAL'          // URL: canary path returned 200 with an HTML shell
+  | 'INCONCLUSIVE'      // URL: some other status, or 200 without an HTML shell
+  | 'UNREACHABLE'       // URL: the request failed (DNS, connect, timeout, blocked)
+  | 'HANDLER_FOUND'     // Directory: a 404 handler file exists
+  | 'NO_HANDLER_FOUND'; // Directory: no 404 handler file found
+
 export interface CanaryAuditResult {
   target: string;
   isLocal: boolean;
-  spaLeakDetected: boolean;
-  canaryStatusCode: number;
-  riskGrade: 'SECURE' | 'VULNERABLE' | 'CRITICAL';
+  method: 'http-probe' | 'file-check';
+  /** URL mode only: the path that was requested. */
+  probeUrl?: string;
+  /** HTTP status the server returned; null when no response was received or no request was made. */
+  canaryStatusCode: number | null;
+  /** URL mode: true/false from the response. Directory mode: null (not measured). */
+  spaLeakDetected: boolean | null;
+  riskGrade: CanaryVerdict;
+  /** Directory mode: the file that matched, if any. */
+  handlerPath?: string;
   findings: string[];
   remediationSnippet?: string;
 }
+
+const HANDLER_PATTERNS = [/\.status\(\s*404\s*\)/, /statusCode\s*=\s*404/, /\bnotFoundHandler\b/, /\bnotFound\s*\(/, /status:\s*404\b/];
 
 export async function auditCanaryRoutes(target = '.'): Promise<CanaryAuditResult> {
   const isUrl = /^https?:\/\//i.test(target);
@@ -26,47 +47,61 @@ export async function auditCanaryRoutes(target = '.'): Promise<CanaryAuditResult
     const canaryPath = `/glintbase-canary-probe-${Date.now()}`;
     const probeUrl = `${baseUrl}${canaryPath}`;
 
-    let statusCode = 0;
+    let statusCode: number | null = null;
     let body = '';
-    let isLeak = false;
+    let contentType = '';
+    let error: string | undefined;
 
     try {
-      const res = await fetchResource(probeUrl, { timeoutMs: 4000 });
-      statusCode = parseInt(res.status, 10) || (res.ok ? 200 : 404);
+      const res = await fetchResource(probeUrl, { timeoutMs: 4000, allowErrorBody: true });
+      statusCode = typeof res.httpStatus === 'number' ? res.httpStatus : null;
       body = res.body || '';
-
-      // An SPA leak occurs if a random non-existent route returns 200 OK with HTML content
-      if (statusCode === 200 && (body.includes('<!DOCTYPE html>') || body.includes('<html') || body.length > 500)) {
-        isLeak = true;
-      }
-    } catch {
-      statusCode = 0;
+      contentType = res.contentType || '';
+      if (statusCode === null) error = res.error || res.status;
+    } catch (err: any) {
+      error = err?.message || 'request failed';
     }
 
+    const looksHtml = /text\/html/i.test(contentType) || /<!doctype html|<html[\s>]/i.test(body);
     const findings: string[] = [];
-    if (isLeak) {
-      findings.push(`Critical Anti-SPA 404 Leak: Nonexistent route "${canaryPath}" returned HTTP 200 OK with an HTML shell.`);
-      findings.push(`Autonomous agents hitting this URL will interpret the HTML shell as valid documentation or API responses, inducing hallucinations.`);
-    } else if (statusCode === 404) {
-      findings.push(`Server correctly returned genuine HTTP 404 status code for non-existent routes.`);
+    let riskGrade: CanaryVerdict;
+    let spaLeakDetected: boolean | null;
+
+    if (statusCode === null) {
+      riskGrade = 'UNREACHABLE';
+      spaLeakDetected = null;
+      findings.push(`No HTTP response from ${probeUrl}${error ? ` (${error})` : ''}. Nothing was measured.`);
+    } else if (statusCode === 200 && looksHtml) {
+      riskGrade = 'CRITICAL';
+      spaLeakDetected = true;
+      findings.push(`Nonexistent path "${canaryPath}" returned HTTP 200 with an HTML page (soft-404).`);
+      findings.push('An agent that requests a wrong path gets a normal-looking page instead of an error.');
+    } else if (statusCode === 404 || statusCode === 410) {
+      riskGrade = 'SECURE';
+      spaLeakDetected = false;
+      findings.push(`Nonexistent path "${canaryPath}" returned HTTP ${statusCode}.`);
     } else {
-      findings.push(`Canary endpoint returned HTTP status ${statusCode}.`);
+      riskGrade = 'INCONCLUSIVE';
+      spaLeakDetected = false;
+      findings.push(`Nonexistent path "${canaryPath}" returned HTTP ${statusCode}${looksHtml ? ' with HTML' : ''}; expected 404 or 410.`);
     }
 
     return {
       target,
       isLocal: false,
-      spaLeakDetected: isLeak,
+      method: 'http-probe',
+      probeUrl,
       canaryStatusCode: statusCode,
-      riskGrade: isLeak ? 'CRITICAL' : 'SECURE',
+      spaLeakDetected,
+      riskGrade,
       findings,
-      remediationSnippet: isLeak
-        ? 'Configure server catch-all route to return genuine HTTP 404 JSON for unknown API and docs paths.'
+      remediationSnippet: riskGrade === 'CRITICAL'
+        ? 'Make the catch-all route return a real HTTP 404 for unknown docs and API paths.'
         : undefined,
     };
   }
 
-  // Local Codebase White-Box AST Check
+  // Directory: file existence check only, no request is made.
   const root = resolve(process.cwd(), target);
   const candidates = [
     join(root, 'app', 'not-found.tsx'),
@@ -78,51 +113,42 @@ export async function auditCanaryRoutes(target = '.'): Promise<CanaryAuditResult
     join(root, 'src', 'pages', '404.tsx'),
   ];
 
-  let has404Handler = false;
-  let handlerPath = '';
+  let handlerPath = candidates.find(c => existsSync(c)) || '';
 
-  for (const c of candidates) {
-    if (existsSync(c)) {
-      has404Handler = true;
-      handlerPath = c;
-      break;
-    }
-  }
-
-  // Also check for catch-all route handlers in Express / Node
-  const serverFiles = [join(root, 'server.js'), join(root, 'server.ts'), join(root, 'src', 'index.ts'), join(root, 'src', 'app.ts')];
-  let hasExpress404 = false;
-
-  for (const sf of serverFiles) {
-    if (existsSync(sf)) {
+  if (!handlerPath) {
+    const serverFiles = [join(root, 'server.js'), join(root, 'server.ts'), join(root, 'src', 'index.ts'), join(root, 'src', 'app.ts')];
+    for (const sf of serverFiles) {
+      if (!existsSync(sf)) continue;
       const code = readFileSync(sf, 'utf-8');
-      if (code.includes('404') || code.includes('notFoundHandler') || code.includes("res.status(404)")) {
-        hasExpress404 = true;
+      if (HANDLER_PATTERNS.some(re => re.test(code))) {
         handlerPath = sf;
         break;
       }
     }
   }
 
-  const isSecure = has404Handler || hasExpress404;
-  const findings: string[] = [];
-
-  if (!isSecure) {
-    findings.push('No dedicated 404 handler (not-found.tsx or pages/404.tsx) detected in codebase.');
-    findings.push('Risk: Framework routers without explicit 404 boundaries may fall back to root HTML shells, leaking soft-200 responses to AI agents.');
-  } else {
-    findings.push(`Verified dedicated 404 error handler at "${handlerPath}".`);
-  }
+  const found = Boolean(handlerPath);
+  const findings = found
+    ? [
+        `404 handler found at "${handlerPath}".`,
+        'This is a file check only. No request was made, so the status a deployed site returns is not known. Run this tool against the live URL to measure it.',
+      ]
+    : [
+        'No 404 handler file found (app/not-found.tsx, pages/404.tsx, or a 404 response in server.js/server.ts/src/index.ts/src/app.ts).',
+        'This is a file check only. No request was made. Run this tool against the live URL to measure what unknown paths return.',
+      ];
 
   return {
     target: root,
     isLocal: true,
-    spaLeakDetected: !isSecure,
-    canaryStatusCode: isSecure ? 404 : 200,
-    riskGrade: isSecure ? 'SECURE' : 'VULNERABLE',
+    method: 'file-check',
+    canaryStatusCode: null,
+    spaLeakDetected: null,
+    riskGrade: found ? 'HANDLER_FOUND' : 'NO_HANDLER_FOUND',
+    ...(found ? { handlerPath } : {}),
     findings,
-    remediationSnippet: !isSecure
-      ? 'Synthesize an Anti-SPA 404 handler using `glintbase_generate_artifact` with spec="not-found".'
-      : undefined,
+    remediationSnippet: found
+      ? undefined
+      : 'Generate a 404 handler with `glintbase_generate_artifact` and spec="not-found".',
   };
 }

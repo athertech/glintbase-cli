@@ -1,24 +1,23 @@
 /**
  * Glintbase MCP Tool Suite (ARS 3.3 engine via @glintbase/scanner-core)
  *
- * 17 Composable, Production-Grade MCP Tools:
+ * 14 MCP tools. Every number they return is either measured (a real HTTP request or a
+ * real file read) or labelled as an estimate with its method. Nothing is simulated.
+ *
  * 1.  glintbase_audit                 Full ARS 3.3 audit (AST + live probes, dynamic denominator)
- * 2.  glintbase_get_score             Ultra-compact score card (<200 tokens)
- * 3.  glintbase_discover_surfaces     Machine entrypoint detection matrix
- * 4.  glintbase_simulate_flight       Multi-agent flight simulator (Claude Code, Cursor, Perplexity, Swarm)
- * 5.  glintbase_counterfactual_proof  Side-by-side delta before/after living artifacts
- * 6.  glintbase_calculate_token_tax   Prompt bloat & context window burn calculator
- * 7.  glintbase_check_schema_friction OpenAPI/MCP parameter hallucination risk index
- * 8.  glintbase_generate_artifact     Living artifact synthesizer with in-memory ArsSandbox check
- * 9.  glintbase_sandbox_validate      In-memory AST sandbox evaluation
- * 10. glintbase_inspect_webmcp        Client-side WebMCP window.modelContext & DOM inspector
- * 11. glintbase_ci_gate               Zero-drift CI quality gate with PR markdown comments
- * 12. glintbase_get_skill             Retrieve full markdown skill playbook
- * 13. glintbase_install_skill         Scaffold .agents/skills/<name>/SKILL.md directly to workspace
- * 14. glintbase_audit_canaries        Detect soft-200 SPA leaks & anti-hallucination barriers
- * 15. glintbase_verify_agent_auth     Validate WorkOS auth.md & RFC 9728 machine credentials
- * 16. glintbase_audit_mutation_safety Audit Idempotency-Key locks & mutation hints on POST/PUT/DELETE
- * 17. glintbase_compliance_report     Executive Board-Ready OWASP LLM Top 10 & ISO 42001 assessment
+ * 2.  glintbase_get_score             Compact score card
+ * 3.  glintbase_discover_surfaces     Which agent entrypoint files exist in a codebase
+ * 4.  glintbase_measure_doc_size      Per-file size of markdown docs (bytes, chars, estimated tokens)
+ * 5.  glintbase_lint_schemas          Static lint of declared OpenAPI / MCP tool schemas
+ * 6.  glintbase_generate_artifact     Generate an agent artifact, with structural pre-flight checks
+ * 7.  glintbase_sandbox_validate      Structural pre-flight checks on proposed artifact files
+ * 8.  glintbase_inspect_webmcp        Text check of a WebMCP provider component
+ * 9.  glintbase_ci_gate               CI score threshold + git drift check with PR markdown
+ * 10. glintbase_get_skill             Retrieve a bundled markdown skill
+ * 11. glintbase_install_skill         Write a bundled skill to .agents/skills/<name>/SKILL.md
+ * 12. glintbase_audit_canaries        Soft-404 check: real request for a URL, 404-handler file check for a directory
+ * 13. glintbase_verify_agent_auth     What auth.md documents, plus a real request for the RFC 9728 discovery doc
+ * 14. glintbase_audit_mutation_safety Mutating routes and whether their handlers mention an idempotency key
  */
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -43,23 +42,13 @@ import {
 import { getWebMcpComponentTemplate } from '../../ast/injector.js';
 import { generateLlmsTxt, generateLlmsFullTxt, indexDocumentation } from '../../ast/docIndexer.js';
 import { ArsSandbox } from '../../core/sandbox.js';
-import {
-  runSimulation,
-  generateJourneyTreeSvg,
-  svgToBase64,
-  buildReplayUrl,
-  generateClaudeArtifactCode,
-  generateJourneyMermaid,
-  generateFlightHud,
-} from '../../simulator/index.js';
-import { analyzeTokenTax, estimateTokenCount } from '../../simulator/telemetry/tokenTax.js';
-import { evaluateSchemaFriction } from '../../simulator/telemetry/schemaFriction.js';
+import { measureDocSize } from '../../core/docSize.js';
+import { lintProjectSchemas } from '../../core/schemaLint.js';
 import { inspectGitDrift, formatGitHubStepSummary } from '../../commands/ci.js';
 import { BUNDLED_SKILLS, installSkillToDisk } from '../skills/index.js';
 import { auditCanaryRoutes } from '../../core/security/canaryAuditor.js';
 import { verifyAgentAuth } from '../../core/security/authVerifier.js';
 import { auditMutationSafety } from '../../core/security/mutationAuditor.js';
-import { generateComplianceReport } from '../../core/security/complianceReporter.js';
 
 /**
  * Runs the ARS engine on a URL (after the engine's URL policy) or the codebase auditor
@@ -243,167 +232,17 @@ export function registerAllTools(server: McpServer): void {
     }
   );
 
-  // ── 4. glintbase_simulate_flight ────────────────────────────────────────────────
+  // ── 4. glintbase_measure_doc_size ──────────────────────────────────────────────
   server.tool(
-    'glintbase_simulate_flight',
-    `Run the Glintbase Agent Flight Simulator across synthetic coding personas (claude-code, cursor, perplexity). Simulates how autonomous agents navigate your docs/APIs, evaluates breadcrumb traces, detects soft-404 traps, and calculates the hallucination risk score.`,
-    {
-      target: z.string().optional().describe('Target codebase directory or URL (default: ".")'),
-      persona: z.enum(['claude-code', 'cursor', 'perplexity']).optional().describe('Agent persona to simulate (default: claude-code)'),
-      intent: z.string().optional().describe('Developer intent to attempt (e.g. "Authenticate and call payment endpoint")'),
-      mode: z.enum(['deterministic', 'live']).optional().describe('Simulation mode: deterministic | live (default: deterministic)'),
-      verbose: z.boolean().optional().describe('Include full step-by-step breadcrumb logs'),
-    },
-    async ({ target = '.', persona = 'claude-code', intent, mode = 'deterministic', verbose = false }) => {
-      try {
-        const targetInfo = resolveAuditTarget(target);
-        const effectiveTarget = targetInfo.isUrl ? (targetInfo.normalizedUrl || targetInfo.target) : targetInfo.target;
-        const simResult = await runSimulation({
-          target: effectiveTarget,
-          agent: persona as any,
-          intent,
-          mode: mode as any,
-        });
-
-        const tel = simResult.telemetry;
-        const replayUrl = buildReplayUrl(effectiveTarget, tel, simResult.persona.name);
-        const mermaidDiagram = generateJourneyMermaid(tel, simResult.persona.name, effectiveTarget);
-        const flightHud = generateFlightHud(tel, simResult.persona.name, effectiveTarget, replayUrl);
-
-        const result = {
-          persona: simResult.persona.name,
-          intent: intent || 'Autonomous API exploration & authentication',
-          outcome: tel.outcome,
-          success: tel.outcome === 'completed',
-          totalHops: tel.steps.length,
-          totalTokensBurned: tel.totalTokensBurned,
-          schemaFrictionScore: tel.schemaFrictionScore,
-          hallucinationRisk: tel.schemaFrictionScore > 50 ? 'HIGH' : tel.schemaFrictionScore > 25 ? 'MEDIUM' : 'LOW',
-          failureBottleneck: tel.failureBottleneck || null,
-          failureMode: tel.failureMode || null,
-          failureDetails: tel.failureDetails || null,
-          suggestedRemediation: tel.suggestedRemediation || null,
-          replayUrl,
-          stepsSummary: tel.steps.map(s => `[${s.action}] ${s.details} (${s.status})`),
-          ...(verbose ? { detailedSteps: tel.steps } : {}),
-        };
-
-        const markdownVisual = `${flightHud}
-${mermaidDiagram}`;
-
-        return {
-          content: [
-            { type: 'text' as const, text: JSON.stringify(result, null, 2) },
-            { type: 'text' as const, text: markdownVisual },
-          ],
-        };
-      } catch (err: any) {
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }],
-          isError: true,
-        };
-      }
-    }
-  );
-
-  // ── 5. glintbase_counterfactual_proof ───────────────────────────────────────────
-  server.tool(
-    'glintbase_counterfactual_proof',
-    `Generate an empirical before-and-after proof card. Compares baseline agent performance against simulated performance with Glintbase living artifacts installed, proving token savings and failure rate reduction.`,
+    'glintbase_measure_doc_size',
+    `Measure the project's markdown documentation file by file: bytes and characters read from disk, plus an estimated token count (characters / 4, labelled as an estimate; no tokenizer is run). Pass pricePerMillionInputTokensUsd to also get the input cost of reading every doc once at that price; no price is assumed otherwise.`,
     {
       target: z.string().optional().describe('Target codebase directory (default: ".")'),
-      persona: z.enum(['claude-code', 'cursor', 'perplexity']).optional().describe('Agent persona to simulate'),
+      pricePerMillionInputTokensUsd: z.number().nonnegative().optional().describe('Optional model input price in USD per 1M tokens, supplied by the caller'),
     },
-    async ({ target = '.', persona = 'claude-code' }) => {
+    async ({ target = '.', pricePerMillionInputTokensUsd }) => {
       try {
-        const targetDir = resolve(process.cwd(), target);
-        const simResult = await runSimulation({
-          target: targetDir,
-          agent: persona as any,
-          mode: 'deterministic',
-        });
-
-        const cf = simResult.counterfactual;
-        if (!cf) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: JSON.stringify({
-                status: 'already_optimal',
-                message: 'This workspace already achieves full agent readiness without friction traps.',
-                telemetry: simResult.telemetry,
-              }, null, 2),
-            }],
-          };
-        }
-
-        const proof = {
-          persona: simResult.persona.name,
-          before: {
-            outcome: cf.before.outcome,
-            totalTokensBurned: cf.before.totalTokensBurned,
-            failureBottleneck: cf.before.failureBottleneck || 'None',
-          },
-          after: {
-            outcome: cf.after.outcome,
-            totalTokensBurned: cf.after.totalTokensBurned,
-            failureBottleneck: cf.after.failureBottleneck || 'None',
-          },
-          deltas: {
-            tokensSavedPercent: `${cf.tokensSavedPercent}%`,
-            latencySavedPercent: `${cf.latencySavedPercent}%`,
-            fixedBottlenecks: cf.fixedBottlenecks,
-            resolved: cf.resolved,
-          },
-          verdict: cf.tokensSavedPercent > 30
-            ? 'PROVEN: Adding living artifacts reduces agent context window burn significantly.'
-            : 'MODERATE: Modest token reduction achieved.',
-        };
-
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify(proof, null, 2) }],
-        };
-      } catch (err: any) {
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }],
-          isError: true,
-        };
-      }
-    }
-  );
-
-  // ── 6. glintbase_calculate_token_tax ───────────────────────────────────────────
-  server.tool(
-    'glintbase_calculate_token_tax',
-    `Calculate the Token Tax and Prompt Bloat multiplier for documentation and API endpoints. Quantifies how many unnecessary tokens external coding agents burn on unoptimized HTML/schemas vs concise living artifacts.`,
-    {
-      target: z.string().optional().describe('Target codebase directory (default: ".")'),
-    },
-    async ({ target = '.' }) => {
-      try {
-        const targetDir = resolve(process.cwd(), target);
-        const gaps = inspectWorkspaceGaps(targetDir);
-        const docs = indexDocumentation(targetDir);
-
-        const docTexts = docs.docs.map(d => d.content).join('\n\n');
-        const sampleText = docTexts || `Total documentation pages: ${gaps.docsCount}, routes: ${gaps.routesCount}.`;
-        const analysis = analyzeTokenTax(sampleText);
-        const cleanTokens = estimateTokenCount(sampleText.replace(/<[^>]*>/g, '').replace(/\n{3,}/g, '\n\n'));
-        const bloatRatio = cleanTokens > 0 ? Number((analysis.tokens / cleanTokens).toFixed(2)) : 1.0;
-
-        const result = {
-          target: targetDir,
-          promptBloatMultiplier: `${bloatRatio}x`,
-          rawDocumentTokens: analysis.tokens,
-          cleanArtifactTokens: cleanTokens,
-          wastedTokensPerCall: Math.max(0, analysis.tokens - cleanTokens),
-          dollarTaxUsd: analysis.dollarTaxUsd,
-          estimatedCostPer1kRuns: `$${(analysis.dollarTaxUsd * 1000).toFixed(2)}`,
-          assessment: bloatRatio > 2.0
-            ? 'HIGH TOKEN TAX: Agents burn substantial context on repetitive boilerplate.'
-            : 'EFFICIENT: Token overhead is well controlled.',
-        };
-
+        const result = measureDocSize(resolve(process.cwd(), target), pricePerMillionInputTokensUsd);
         return {
           content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
         };
@@ -416,50 +255,16 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 7. glintbase_check_schema_friction ─────────────────────────────────────────
+  // ── 5. glintbase_lint_schemas ──────────────────────────────────────────────────
   server.tool(
-    'glintbase_check_schema_friction',
-    `Analyze OpenAPI specs or MCP tool schemas for schema friction points that trigger LLM hallucinations (missing descriptions, untyped "any", missing required arrays, ambiguous parameter names).`,
+    'glintbase_lint_schemas',
+    `Statically lint the schemas a project declares: openapi.json / swagger.json operations and MCP tool inputSchemas in a manifest with a tools[] array (searched in ., public/, .well-known/, docs/, static/). Reports each issue with its file and JSON location: missing descriptions, missing types, no required list, unit mismatches between a property name and its description, and number-like names typed as string. Returns no issues, with a note, when no schema file is found. Does not run an agent or measure model behaviour.`,
     {
       target: z.string().optional().describe('Target codebase directory (default: ".")'),
     },
     async ({ target = '.' }) => {
       try {
-        const targetDir = resolve(process.cwd(), target);
-        const gaps = inspectWorkspaceGaps(targetDir);
-        const routes = scanRoutes(targetDir, gaps.profile);
-
-        const mockProperties: Record<string, any> = {};
-        for (const r of routes) {
-          for (const p of r.parameters || []) {
-            mockProperties[p.name] = {
-              type: p.type || 'string',
-              description: (p as any).description || '',
-            };
-          }
-        }
-
-        const schema = {
-          type: 'object',
-          properties: mockProperties,
-          required: routes.flatMap(r => (r.parameters || []).filter(p => p.required).map(p => p.name)),
-        };
-
-        const friction = evaluateSchemaFriction(schema);
-
-        const result = {
-          target: targetDir,
-          schemaFrictionScore: friction.score,
-          rating: friction.rating,
-          totalPropertiesAnalyzed: friction.analyzedPropertiesCount,
-          issues: friction.issues,
-          bottlenecks: friction.bottlenecks,
-          hallucinationRisk: friction.score > 40 ? 'HIGH' : friction.score > 15 ? 'MEDIUM' : 'LOW',
-          recommendation: friction.score > 0
-            ? 'Add explicit parameter descriptions and strict required arrays to prevent agent hallucinations.'
-            : 'Schema is strictly typed and agent-safe.',
-        };
-
+        const result = lintProjectSchemas(target);
         return {
           content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
         };
@@ -472,10 +277,10 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 8. glintbase_generate_artifact ─────────────────────────────────────────────
+  // ── 6. glintbase_generate_artifact ─────────────────────────────────────────────
   server.tool(
     'glintbase_generate_artifact',
-    `Synthesize a production-ready living agent artifact (robots, llms, llms-full, auth, mcp, webmcp, ard, not-found, middleware). Validates the generated code in-memory with ArsSandbox before returning. Set writeToDisk=true to automatically write to standard project paths (e.g. public/llms.txt, app/api/mcp/route.ts, app/not-found.tsx).`,
+    `Generate an agent artifact (robots, llms, llms-full, auth, mcp, webmcp, ard, not-found, middleware) and run structural pre-flight checks on it in memory (parse, required keys, required substrings) before returning. Set writeToDisk=true to automatically write to standard project paths (e.g. public/llms.txt, app/api/mcp/route.ts, app/not-found.tsx).`,
     {
       spec: z.enum(['robots', 'llms', 'llms-full', 'auth', 'mcp', 'webmcp', 'ard', 'not-found', 'middleware']).describe('Artifact to generate'),
       framework: z.enum(['next-app-router', 'next-pages', 'express', 'vite', 'generic']).optional().describe('Target framework (auto-detected if omitted)'),
@@ -580,10 +385,10 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 9. glintbase_sandbox_validate ──────────────────────────────────────────────
+  // ── 7. glintbase_sandbox_validate ──────────────────────────────────────────────
   server.tool(
     'glintbase_sandbox_validate',
-    `Validate one or more prospective artifact files in an in-memory virtual filesystem against ARS 3.3 rules and simulated agent navigation before writing to disk.`,
+    `Run structural pre-flight checks (parse, required keys, required substrings) on one or more proposed artifact files in memory before writing to disk. Diagnostics say what each file contains; this is not full spec validation.`,
     {
       files: z.array(
         z.object({
@@ -630,10 +435,10 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 10. glintbase_inspect_webmcp ───────────────────────────────────────────────
+  // ── 8. glintbase_inspect_webmcp ───────────────────────────────────────────────
   server.tool(
     'glintbase_inspect_webmcp',
-    `Inspect client-side WebMCP DOM registrations (window.modelContext / document.modelContext), dynamic tools, and HTML form tool annotations for in-browser agent interoperability.`,
+    `Text check of a WebMCP provider component (components/WebMcpProvider.tsx or app/layout.tsx): whether its source mentions modelContext, registerTool and modelContextReady. Nothing is executed in a browser.`,
     {
       target: z.string().optional().describe('Target codebase directory (default: ".")'),
     },
@@ -689,7 +494,7 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 11. glintbase_ci_gate ──────────────────────────────────────────────────────
+  // ── 9. glintbase_ci_gate ──────────────────────────────────────────────────────
   server.tool(
     'glintbase_ci_gate',
     `Run the Glintbase Enterprise CI quality gate. Evaluates --fail-under score threshold, checks for git drift against base branch, and returns a formatted GitHub PR markdown comment with pass/fail verdict.`,
@@ -737,10 +542,10 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 12. glintbase_get_skill ────────────────────────────────────────────────────
+  // ── 10. glintbase_get_skill ────────────────────────────────────────────────────
   server.tool(
     'glintbase_get_skill',
-    `Fetch full step-by-step markdown guidelines for any of the 8 bundled Glintbase skills: glintbase-agent-readiness, living-artifacts-architect, agent-auth-handbook, streamable-mcp-builder, webmcp-browser-integration, token-tax-and-schema-optimizer, flight-simulator-replay, zero-drift-ci-gate.`,
+    `Fetch the full markdown of a bundled Glintbase skill. Available: ${Object.keys(BUNDLED_SKILLS).join(', ')}.`,
     {
       skillName: z.string().describe('Skill identifier (e.g. "glintbase-agent-readiness" or "agent-auth-handbook")'),
     },
@@ -771,7 +576,7 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 13. glintbase_install_skill ────────────────────────────────────────────────
+  // ── 11. glintbase_install_skill ────────────────────────────────────────────────
   server.tool(
     'glintbase_install_skill',
     `Scaffold a physical SKILL.md bundle directly into your repository (defaults to .agents/skills/<skill-name>/SKILL.md). Makes the skill immediately discoverable by Cursor, Claude Code, Windsurf, or Antigravity agents.`,
@@ -802,10 +607,10 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 14. glintbase_audit_canaries ───────────────────────────────────────────────
+  // ── 12. glintbase_audit_canaries ───────────────────────────────────────────────
   server.tool(
     'glintbase_audit_canaries',
-    `Audit a codebase or live URL for soft-200 SPA leaks that cause autonomous AI agents to hallucinate fake endpoints. Probes non-existent routes and inspects AST for dedicated 404 boundaries (app/not-found.tsx, pages/404.tsx).`,
+    `Soft-404 check. For a URL: requests one random nonexistent path and reports the real HTTP status (200 with an HTML page = soft-404; no response = UNREACHABLE). For a directory: reports whether a 404 handler file exists (app/not-found.tsx, pages/404.tsx, or a 404 response in a server file); no request is made and no status code is reported.`,
     {
       target: z.string().optional().describe('Target codebase directory or URL (default: ".")'),
     },
@@ -824,10 +629,10 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 15. glintbase_verify_agent_auth ────────────────────────────────────────────
+  // ── 13. glintbase_verify_agent_auth ────────────────────────────────────────────
   server.tool(
     'glintbase_verify_agent_auth',
-    `Validate autonomous agent authentication readiness conforming to WorkOS auth.md and RFC 9728 specifications. Verifies machine credential exchange, Bearer token protocols, rate-limit headers, and session revocation endpoints.`,
+    `Report what a project's auth.md documents: frontmatter, auth schemes and endpoint kinds it mentions (keyword matches, not requested). For a URL, auth.md and the RFC 9728 /.well-known/oauth-protected-resource document are fetched with real GETs and their HTTP statuses reported. No token, revocation or rate-limited endpoint is called.`,
     {
       target: z.string().optional().describe('Target codebase directory or URL (default: ".")'),
     },
@@ -846,38 +651,16 @@ ${mermaidDiagram}`;
     }
   );
 
-  // ── 16. glintbase_audit_mutation_safety ────────────────────────────────────────
+  // ── 14. glintbase_audit_mutation_safety ────────────────────────────────────────
   server.tool(
     'glintbase_audit_mutation_safety',
-    `Audit state-changing API endpoints (POST/PUT/DELETE/PATCH) for Idempotency-Key locks, critical financial risks, and MCP mutation safety annotations (destructiveHint, readOnlyHint). Prevents duplicate agent transactions during retry loops.`,
+    `List state-changing routes (POST/PUT/PATCH/DELETE) found in the codebase and whether each handler's source file mentions an idempotency key (a text match, not proof of enforcement). Flags payment-like paths with no mention for review first. No route is called.`,
     {
       target: z.string().optional().describe('Target codebase directory (default: ".")'),
     },
     async ({ target = '.' }) => {
       try {
         const result = auditMutationSafety(target);
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
-        };
-      } catch (err: any) {
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify({ error: err.message }) }],
-          isError: true,
-        };
-      }
-    }
-  );
-
-  // ── 17. glintbase_compliance_report ────────────────────────────────────────────
-  server.tool(
-    'glintbase_compliance_report',
-    `Generate an executive Board-Ready Zero-Trust AI Agent Compliance Assessment mapped to OWASP Top 10 for LLMs/Agents (LLM01, LLM07, LLM08) and ISO/IEC 42001 AI Management System (Clauses A.6.2, A.8.4, A.9.1).`,
-    {
-      target: z.string().optional().describe('Target codebase directory (default: ".")'),
-    },
-    async ({ target = '.' }) => {
-      try {
-        const result = await generateComplianceReport(target);
         return {
           content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
         };

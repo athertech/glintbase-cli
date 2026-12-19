@@ -9,7 +9,6 @@ import { CHECK_COUNT } from '../src/version.js';
 import { runArs3Probes } from '@glintbase/scanner-core';
 import { classifyArchetype } from '@glintbase/scanner-core';
 import { getArsGrade } from '@glintbase/scanner-core';
-import { ArsSandbox } from '../src/core/sandbox.js';
 import { inspectMiddleware } from '../src/ast/inspectors/middlewareInspector.js';
 import { inspectRouteAst } from '../src/ast/inspectors/routeAstInspector.js';
 import { inspectCanaryRoutes } from '../src/ast/inspectors/canaryRouteInspector.js';
@@ -269,22 +268,5 @@ describe('White-Box AST Codebase Inspectors', () => {
     const canaryRes = inspectCanaryRoutes(process.cwd());
     expect(canaryRes).toBeDefined();
     expect(typeof canaryRes.hasCustomNotFound).toBe('boolean');
-  });
-});
-
-describe('Empirical Agent Simulation Engine', () => {
-  it('executes in-memory simulation in ArsSandbox without external API keys', async () => {
-    const sandbox = new ArsSandbox();
-    const simResult = await sandbox.runSimulation('http://localhost:3000', {
-      llmsContent: '# Acme Docs\n> API reference\n- [APIs](http://localhost:3000/api)',
-      authContent: '# Auth Guide\n## Discover\n## Pick a Method (bearer)\n## Register\n## Claim\n## Exchange\n## Use Authorization: Bearer',
-      toolsCount: 3,
-    });
-
-    expect(simResult.passed).toBe(true);
-    expect(simResult.metrics.ragNavigationSteps).toBeLessThanOrEqual(3);
-    expect(simResult.metrics.authStagesResolved).toBeGreaterThanOrEqual(3);
-    expect(simResult.metrics.toolsVerified).toBe(3);
-    expect(simResult.details.length).toBeGreaterThan(0);
   });
 });

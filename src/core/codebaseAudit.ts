@@ -14,13 +14,11 @@ import { inspectRouteAst } from '../ast/inspectors/routeAstInspector.js';
 import { inspectCanaryRoutes } from '../ast/inspectors/canaryRouteInspector.js';
 import { runArs3Probes } from '@glintbase/scanner-core';
 import { evaluateArtifactSemantics } from './aiEvaluator.js';
-import { ArsSandbox } from './sandbox.js';
 import type { Ars3Scorecard } from '@glintbase/scanner-core';
 
 export interface CodebaseAuditOptions {
   spec?: 'ars' | 'strict' | 'core';
   kind?: 'product' | 'docs' | 'ecommerce' | 'auto';
-  simulate?: boolean;
   activeProvider?: any;
   isAiActive?: boolean;
   modelDisplayName?: string;
@@ -181,16 +179,6 @@ export async function runCodebaseArs3Audit(
     localContext,
     archetypeInput,
   });
-
-  // Empirical simulation
-  if (options.simulate) {
-    const sandbox = new ArsSandbox();
-    scorecard.simulation = await sandbox.runSimulation('http://localhost:3000', {
-      llmsContent,
-      authContent,
-      toolsCount: gaps.hasMcp ? 3 : 0,
-    });
-  }
 
   // Semantic Evaluations (AI or offline heuristic)
   const aiEvaluations: Record<string, any> = {};

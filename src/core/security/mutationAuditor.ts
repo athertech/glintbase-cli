@@ -1,35 +1,45 @@
 /**
- * Glintbase Mutation Safety & Idempotency Auditor.
- * Validates that state-changing endpoints enforce Idempotency-Key headers
- * and declare MCP mutation safety hints (readOnlyHint, destructiveHint).
+ * Glintbase mutation route inventory.
+ *
+ * Lists state-changing routes (POST/PUT/PATCH/DELETE) found by the route scanner and,
+ * for each, whether the handler's source file mentions an idempotency key. A mention is
+ * a text match, not proof the key is enforced; no mention means "not found in source",
+ * which may still be handled by middleware elsewhere. No request is sent to any route.
  */
 
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { scanRoutes, DiscoveredRoute } from '../../ast/routeScanner.js';
 import { inspectWorkspaceGaps } from '../../session/agentBrain.js';
 
 export interface EndpointSafetyFinding {
   path: string;
   method: string;
-  isMutating: boolean;
-  isFinancialOrCritical: boolean;
-  hasIdempotencyCheck: boolean;
-  hasSafetyHint: boolean;
-  riskLevel: 'LOW' | 'MEDIUM' | 'CRITICAL';
-  remediation: string;
+  file: string;
+  /** Path contains a payment-like keyword (pay, charge, invoice, checkout, refund, transfer, billing, order). */
+  financialKeywordInPath: boolean;
+  /** Handler source mentions an idempotency key. null if the source file could not be read. */
+  idempotencyKeyMentionedInHandler: boolean | null;
 }
 
 export interface MutationSafetyResult {
   target: string;
-  totalEndpoints: number;
-  mutatingEndpointsCount: number;
-  criticalFinancialEndpointsCount: number;
-  missingIdempotencyCount: number;
-  missingSafetyHintsCount: number;
-  overallRiskLevel: 'LOW' | 'MEDIUM' | 'CRITICAL';
+  method: string;
+  totalRoutes: number;
+  mutatingRoutesCount: number;
+  idempotencyMentionedCount: number;
+  idempotencyNotFoundCount: number;
+  /** Mutating routes with a payment-like path and no idempotency mention in their handler. */
+  reviewFirst: Array<{ method: string; path: string; file: string }>;
   findings: EndpointSafetyFinding[];
+  findingsTruncated: boolean;
   recommendedMiddlewareCode: string;
 }
+
+const MUTATING = new Set(['POST', 'PUT', 'DELETE', 'PATCH']);
+const FINANCIAL = ['pay', 'charge', 'invoice', 'checkout', 'refund', 'transfer', 'billing', 'order'];
+const IDEMPOTENCY_RE = /idempotency[-_ ]?key|x-idempotency|idempotent/i;
+const MAX_FINDINGS = 25;
 
 export function auditMutationSafety(target = '.'): MutationSafetyResult {
   const root = resolve(process.cwd(), target);
@@ -39,53 +49,41 @@ export function auditMutationSafety(target = '.'): MutationSafetyResult {
     const gaps = inspectWorkspaceGaps(root);
     routes = scanRoutes(root, gaps.profile);
   } catch {
-    // fallback if not a recognized framework workspace
+    // not a recognized framework workspace
   }
 
-  const mutatingMethods = ['POST', 'PUT', 'DELETE', 'PATCH'];
-  const financialKeywords = ['pay', 'charge', 'invoice', 'checkout', 'refund', 'transfer', 'billing', 'order'];
+  const sourceCache = new Map<string, string | null>();
+  const readSource = (file: string): string | null => {
+    const abs = isAbsolute(file) ? file : join(root, file);
+    if (!sourceCache.has(abs)) {
+      try {
+        sourceCache.set(abs, existsSync(abs) ? readFileSync(abs, 'utf-8') : null);
+      } catch {
+        sourceCache.set(abs, null);
+      }
+    }
+    return sourceCache.get(abs)!;
+  };
 
   const findings: EndpointSafetyFinding[] = [];
-  let criticalCount = 0;
-  let missingIdempotency = 0;
-  let missingSafetyHints = 0;
-
   for (const r of routes) {
     const method = r.method.toUpperCase();
-    const isMutating = mutatingMethods.includes(method);
-    const pathLower = r.path.toLowerCase();
-    const isFinancial = financialKeywords.some(k => pathLower.includes(k));
-
-    if (isMutating) {
-      // Check if parameters declare idempotency
-      const hasIdempotency = (r.parameters || []).some(
-        p => p.name.toLowerCase().includes('idempotenc') || p.name.toLowerCase().includes('request-id')
-      );
-
-      // In AST codebases, endpoints lacking idempotency are flagged
-      if (!hasIdempotency) missingIdempotency++;
-
-      const riskLevel = isFinancial && !hasIdempotency ? 'CRITICAL' : !hasIdempotency ? 'MEDIUM' : 'LOW';
-      if (riskLevel === 'CRITICAL') criticalCount++;
-
-      findings.push({
-        path: r.path,
-        method,
-        isMutating: true,
-        isFinancialOrCritical: isFinancial,
-        hasIdempotencyCheck: hasIdempotency,
-        hasSafetyHint: false, // will be enriched if MCP route declares destructiveHint
-        riskLevel,
-        remediation: !hasIdempotency
-          ? `Require 'Idempotency-Key' or 'X-Idempotency-Key' header on ${method} ${r.path} to protect against duplicate autonomous agent retries.`
-          : 'Endpoint enforces idempotency locks.',
-      });
-    }
+    if (!MUTATING.has(method)) continue;
+    const src = readSource(r.file);
+    const paramMention = (r.parameters || []).some(p => /idempotenc/i.test(p.name));
+    findings.push({
+      path: r.path,
+      method,
+      file: (isAbsolute(r.file) ? relative(root, r.file) : r.file).replace(/\\/g, '/'),
+      financialKeywordInPath: FINANCIAL.some(k => r.path.toLowerCase().includes(k)),
+      idempotencyKeyMentionedInHandler: src === null ? (paramMention ? true : null) : paramMention || IDEMPOTENCY_RE.test(src),
+    });
   }
 
-  const overallRiskLevel = criticalCount > 0 ? 'CRITICAL' : missingIdempotency > 0 ? 'MEDIUM' : 'LOW';
+  const mentioned = findings.filter(f => f.idempotencyKeyMentionedInHandler === true).length;
+  const notFound = findings.filter(f => f.idempotencyKeyMentionedInHandler === false).length;
 
-  const recommendedMiddlewareCode = `// Glintbase Idempotency Guardrail Middleware
+  const recommendedMiddlewareCode = `// Example idempotency guard (Next.js middleware). Adapt before use.
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
@@ -95,10 +93,10 @@ export function idempotencyMiddleware(request: NextRequest) {
     if (!idempotencyKey) {
       return NextResponse.json(
         {
-          type: 'https://api.glintbase.com/errors/missing-idempotency-key',
+          type: 'about:blank',
           title: 'Missing Idempotency-Key Header',
           status: 400,
-          detail: 'Autonomous agents must supply an Idempotency-Key header on state-changing requests to prevent accidental duplicate actions.'
+          detail: 'State-changing requests must include an Idempotency-Key header so retries do not repeat the action.'
         },
         { status: 400 }
       );
@@ -110,13 +108,16 @@ export function idempotencyMiddleware(request: NextRequest) {
 
   return {
     target: root,
-    totalEndpoints: routes.length,
-    mutatingEndpointsCount: findings.length,
-    criticalFinancialEndpointsCount: criticalCount,
-    missingIdempotencyCount: missingIdempotency,
-    missingSafetyHintsCount: missingSafetyHints,
-    overallRiskLevel,
-    findings: findings.slice(0, 10),
+    method: 'Route scan plus a text search of each mutating handler file for an idempotency key. No route was called; a mention is not proof of enforcement.',
+    totalRoutes: routes.length,
+    mutatingRoutesCount: findings.length,
+    idempotencyMentionedCount: mentioned,
+    idempotencyNotFoundCount: notFound,
+    reviewFirst: findings
+      .filter(f => f.financialKeywordInPath && f.idempotencyKeyMentionedInHandler !== true)
+      .map(f => ({ method: f.method, path: f.path, file: f.file })),
+    findings: findings.slice(0, MAX_FINDINGS),
+    findingsTruncated: findings.length > MAX_FINDINGS,
     recommendedMiddlewareCode,
   };
 }

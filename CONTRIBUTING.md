@@ -1,6 +1,6 @@
 ﻿# Contributing to @glintbase/cli
 
-Thank you for your interest in contributing to Glintbase! This repository contains `@glintbase/cli` — the autonomous agent-readiness auditor (ARS 3.0), Flight Simulator, and CI drift shield.
+Thank you for your interest in contributing to Glintbase! This repository contains `@glintbase/cli` — the autonomous agent-readiness auditor (ARS 3.3) and CI drift shield.
 
 ---
 
@@ -44,23 +44,19 @@ npm run build
 ```
 src/
 ├── ast/                 # AST parsers and generator templates (llms.txt, auth.md, ard.json, etc.)
-├── commands/            # CLI commands (audit, simulate, fix, ci, mcp)
+├── commands/            # CLI commands (audit, fix, ci, mcp)
 ├── core/                # Core audit runner & protocol probes
 │   ├── probes/          # Discovery, Access, and Usability ARS 3.0 probes
-│   ├── security/        # Canary routes, auth verifier, mutation auditor, compliance reporter
+│   ├── security/        # Canary check, auth.md check, mutation route inventory
 │   ├── sandbox.ts       # In-memory virtual AST sandbox
 │   └── urlPolicy.ts     # Target URL resolution & SSRF protection
 ├── mcp/                 # Model Context Protocol server
 │   ├── server.ts        # Stdio & HTTP SSE server setup
 │   ├── tunnel.ts        # Ephemeral Cloudflare Quick Tunnel provider
-│   ├── tools/           # 17 composable production MCP tools
-│   └── skills/          # 9 bundled agent optimization skills
+│   ├── tools/           # 14 MCP tools (measured facts or labelled estimates only)
+│   └── skills/          # Bundled skills served from @glintbase/scanner-core
 ├── output/              # Terminal formatters (picocolors, ora, tables)
-├── session/             # Agent session brain & workspace state
-└── simulator/           # Empirical Agent Flight Simulator
-    ├── engines/         # Deterministic & LLM simulation engines
-    ├── telemetry/       # Token tax & schema friction indexes
-    └── visual/          # Multi-modal SVG journey tree & deflated state hash generator
+└── session/             # Agent session brain & workspace state
 ```
 
 ---
@@ -76,9 +72,6 @@ npm run dev -- audit https://api.stripe.com
 
 # Run audit against current workspace
 npm run dev -- audit .
-
-# Run agent flight simulator
-npm run dev -- simulate https://api.stripe.com --agent claude-code
 
 # Start local MCP server
 npm run dev -- mcp
