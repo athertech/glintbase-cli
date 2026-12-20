@@ -16,6 +16,7 @@ import { createGlintbaseMcpServer, startMcpStdio, startMcpHttp } from '../mcp/se
 import { establishMcpTunnel, formatTunnelInstructions } from '../mcp/tunnel.js';
 import { brand, renderCommandHeader } from '../output/banner.js';
 import { mcpLintCommand } from './mcpLint.js';
+import { BUNDLED_SKILLS } from '../mcp/skills/index.js';
 
 export const mcpCommand = new Command('mcp')
   .description('Launch the Glintbase MCP Server for AI coding agents (Cursor, Claude Code, Windsurf, ChatGPT)')
@@ -24,6 +25,8 @@ export const mcpCommand = new Command('mcp')
   .option('-s, --share', 'Create an ephemeral public Cloudflare Quick Tunnel for remote Claude Desktop, ChatGPT, etc.')
   .action(async (options) => {
     const server = createGlintbaseMcpServer();
+    const toolCount = Object.keys((server as any)._registeredTools ?? {}).length;
+    const skillCount = Object.keys(BUNDLED_SKILLS).length;
 
     if (options.http || options.share) {
       const port = parseInt(options.port, 10) || 3001;
@@ -52,8 +55,8 @@ export const mcpCommand = new Command('mcp')
         console.log(`  ${pc.bold('Protocol')}  : ${pc.cyan('Anthropic Model Context Protocol (MCP 2024-11-05)')}`);
         console.log(`  ${pc.bold('Endpoint')} : ${pc.green(`http://localhost:${port}/mcp`)}`);
         console.log(`  ${pc.bold('Message')}   : ${pc.green(`http://localhost:${port}/message`)}`);
-        console.log(`  ${pc.bold('Tools')}     : ${brand.orangeBold('17 glintbase_* tools active')}`);
-        console.log(`  ${pc.bold('Skills')}    : ${pc.cyan('9 Bundled Skills (Prompts & Resources)')}\n`);
+        console.log(`  ${pc.bold('Tools')}     : ${brand.orangeBold(`${toolCount} glintbase_* tools active`)}`);
+        console.log(`  ${pc.bold('Skills')}    : ${pc.cyan(`${skillCount} Bundled Skills (Prompts & Resources)`)}\n`);
         console.log(pc.dim(`  Ready for incoming connections. Press Ctrl+C to terminate.\n`));
       }
 
@@ -61,7 +64,7 @@ export const mcpCommand = new Command('mcp')
     } else {
       // Stdio transport: do NOT print banners to stdout! Stdout is exclusively reserved for JSON-RPC messages!
       // Any debug messages must go to stderr.
-      process.stderr.write(`[glintbase-mcp] Starting Stdio transport with 17 tools and 9 skills...\n`);
+      process.stderr.write(`[glintbase-mcp] Starting Stdio transport with ${toolCount} tools and ${skillCount} skills...\n`);
       await startMcpStdio(server);
     }
   });

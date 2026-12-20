@@ -126,9 +126,9 @@ describe('Enterprise MCP & WebMCP Generation Mechanisms', () => {
 
       expect(mcpVerify.passed).toBe(true);
       expect(mcpVerify.errors.length).toBe(0);
-      expect(mcpVerify.diagnostics).toContain('Streamable HTTP MCP route export signatures verified');
-      expect(mcpVerify.diagnostics).toContain('MCP JSON-RPC 2.0 initialize and tools/list methods verified');
-      expect(mcpVerify.diagnostics).toContain('MCP cross-origin CORS preflight headers verified');
+      expect(mcpVerify.diagnostics).toContain('MCP route exports a GET or POST handler');
+      expect(mcpVerify.diagnostics).toContain('MCP route source mentions initialize and tools/list');
+      expect(mcpVerify.diagnostics).toContain('MCP route source mentions CORS (Access-Control-Allow-Origin or OPTIONS)');
 
       const webMcpVerify = sandbox.verifyArtifact({
         targetPath: 'components/WebMcpProvider.tsx',
@@ -141,9 +141,9 @@ describe('Enterprise MCP & WebMCP Generation Mechanisms', () => {
 
       expect(webMcpVerify.passed).toBe(true);
       expect(webMcpVerify.errors.length).toBe(0);
-      expect(webMcpVerify.diagnostics).toContain('WebMCP window.modelContext registration verified');
-      expect(webMcpVerify.diagnostics).toContain('WebMCP dynamic registerTool() API verified');
-      expect(webMcpVerify.diagnostics).toContain('WebMCP modelContextReady event dispatch verified');
+      expect(webMcpVerify.diagnostics).toContain('WebMcpProvider source mentions window.modelContext');
+      expect(webMcpVerify.diagnostics).toContain('WebMcpProvider source mentions registerTool');
+      expect(webMcpVerify.diagnostics).toContain('WebMcpProvider source mentions modelContextReady');
     });
   });
 });

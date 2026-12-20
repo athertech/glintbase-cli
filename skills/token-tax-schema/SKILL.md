@@ -10,8 +10,6 @@ The **Token Tax** measures the ratio of non-executable tokens (navbars, tracking
 
 $$text{Prompt Bloat Multiplier} = frac{text{Raw Page Tokens}}{text{Semantic Markdown Tokens}}$$
 
-Target: Bloat Multiplier $le 1.8times$. Unoptimized sites regularly exceed $12.5times$, wasting millions of tokens.
-
 ## 2. Eliminating Schema Friction
 LLMs hallucinate parameters when schemas lack explicit descriptions or use loose types:
 - **Never use `type: "object"` without `properties`**: Define explicit nested types.

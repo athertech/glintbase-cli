@@ -26,18 +26,17 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
   });
 
   describe('1. Bundled Skills Registry & Disk Installer', () => {
-    it('should include all 9 core skills with complete metadata and URIs', () => {
+    it('should serve the 7 core skills with complete metadata and URIs', () => {
       const expectedSkills = [
         'glintbase-agent-readiness',
         'living-artifacts-architect',
         'agent-auth-handbook',
         'streamable-mcp-builder',
         'webmcp-browser-integration',
-        'token-tax-and-schema-optimizer',
-        'flight-simulator-replay',
         'zero-drift-ci-gate',
         'enterprise-agent-governance',
       ];
+      expect(Object.keys(BUNDLED_SKILLS).sort()).toEqual([...expectedSkills].sort());
 
       for (const name of expectedSkills) {
         const skill = BUNDLED_SKILLS[name];
@@ -61,6 +60,12 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
       expect(savedContent).toContain('Agent Authentication Handbook');
     });
 
+    it('should refuse withheld skills that document removed or unmeasured features', () => {
+      expect(BUNDLED_SKILLS['flight-simulator-replay']).toBeUndefined();
+      expect(BUNDLED_SKILLS['token-tax-and-schema-optimizer']).toBeUndefined();
+      expect(() => installSkillToDisk('flight-simulator-replay', testDir)).toThrowError(/not served/);
+    });
+
     it('should throw an error when installing an unknown skill', () => {
       expect(() => installSkillToDisk('non-existent-skill', testDir)).toThrowError(
         /Unknown skill/
@@ -74,7 +79,7 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
       expect(server).toBeDefined();
     });
 
-    it('should expose all 17 tools and 9 prompts/resources on the server instance', () => {
+    it('should expose exactly the 14 tools and 7 prompts/resources on the server instance', () => {
       const server = createGlintbaseMcpServer();
       const anyServer = server as any;
 
@@ -84,10 +89,8 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
         'glintbase_audit',
         'glintbase_get_score',
         'glintbase_discover_surfaces',
-        'glintbase_simulate_flight',
-        'glintbase_counterfactual_proof',
-        'glintbase_calculate_token_tax',
-        'glintbase_check_schema_friction',
+        'glintbase_measure_doc_size',
+        'glintbase_lint_schemas',
         'glintbase_generate_artifact',
         'glintbase_sandbox_validate',
         'glintbase_inspect_webmcp',
@@ -97,23 +100,23 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
         'glintbase_audit_canaries',
         'glintbase_verify_agent_auth',
         'glintbase_audit_mutation_safety',
-        'glintbase_compliance_report',
       ];
 
-      for (const tool of expectedTools) {
-        expect(toolNames, `Tool "${tool}" should be registered`).toContain(tool);
+      expect(toolNames.sort()).toEqual([...expectedTools].sort());
+      for (const removed of ['glintbase_simulate_flight', 'glintbase_counterfactual_proof', 'glintbase_calculate_token_tax', 'glintbase_check_schema_friction', 'glintbase_compliance_report']) {
+        expect(toolNames).not.toContain(removed);
       }
 
       // Check registered prompts
       const promptNames = Object.keys(anyServer._registeredPrompts || {});
-      expect(promptNames.length).toBe(9);
+      expect(promptNames.length).toBe(7);
       expect(promptNames).toContain('optimize-glintbase-agent-readiness');
       expect(promptNames).toContain('optimize-streamable-mcp-builder');
       expect(promptNames).toContain('optimize-enterprise-agent-governance');
 
       // Check registered resources
       const resourceKeys = Object.keys(anyServer._registeredResources || {});
-      expect(resourceKeys.length).toBe(9);
+      expect(resourceKeys.length).toBe(7);
       expect(resourceKeys).toContain('skill://glintbase/agent-readiness');
       expect(resourceKeys).toContain('skill://glintbase/agent-auth');
       expect(resourceKeys).toContain('skill://glintbase/agent-governance');
@@ -178,24 +181,36 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
       expect(Array.isArray(parsed.surfaces)).toBe(true);
     });
 
-    it('glintbase_calculate_token_tax: should return prompt bloat analysis', async () => {
-      const tool = anyServer._registeredTools['glintbase_calculate_token_tax'];
+    it('glintbase_measure_doc_size: reports measured sizes and a labelled token estimate, no price unless given', async () => {
+      const tool = anyServer._registeredTools['glintbase_measure_doc_size'];
       const res = await tool.handler({ target: '.' });
       expect(res.isError).toBeFalsy();
 
       const parsed = JSON.parse(res.content[0].text);
-      expect(parsed.promptBloatMultiplier).toBeTruthy();
-      expect(parsed.rawDocumentTokens).toBeGreaterThanOrEqual(0);
+      expect(parsed.filesFound).toBeGreaterThan(0); // README.md
+      expect(parsed.tokenEstimateMethod).toMatch(/estimate/);
+      expect(parsed.pricing).toBeUndefined();
+      expect(parsed.promptBloatMultiplier).toBeUndefined();
+      const sum = parsed.files.reduce((n: number, f: any) => n + f.bytes, 0);
+      expect(parsed.totalBytes).toBe(sum);
+
+      const priced = JSON.parse((await tool.handler({ target: '.', pricePerMillionInputTokensUsd: 1 })).content[0].text);
+      expect(priced.pricing.priceSource).toBe('caller-supplied');
     });
 
-    it('glintbase_check_schema_friction: should evaluate parameter safety', async () => {
-      const tool = anyServer._registeredTools['glintbase_check_schema_friction'];
+    it('glintbase_lint_schemas: lints only declared schemas and reports file locations', async () => {
+      const tool = anyServer._registeredTools['glintbase_lint_schemas'];
       const res = await tool.handler({ target: '.' });
       expect(res.isError).toBeFalsy();
 
       const parsed = JSON.parse(res.content[0].text);
-      expect(parsed.schemaFrictionScore).toBeGreaterThanOrEqual(0);
-      expect(parsed.hallucinationRisk).toMatch(/LOW|MEDIUM|HIGH/);
+      expect(parsed.schemaFrictionScore).toBeUndefined();
+      expect(parsed.hallucinationRisk).toBeUndefined();
+      expect(Array.isArray(parsed.sources)).toBe(true);
+      for (const issue of parsed.issues) {
+        expect(issue.file).toBeTruthy();
+        expect(issue.location).toBeTruthy();
+      }
     });
 
     it('glintbase_generate_artifact: should generate in-memory validated robots.txt', async () => {
@@ -241,44 +256,36 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
 
       const parsed = JSON.parse(res.content[0].text);
       expect(parsed.target).toBeTruthy();
-      expect(typeof parsed.spaLeakDetected).toBe('boolean');
-      expect(['SECURE', 'VULNERABLE', 'CRITICAL']).toContain(parsed.riskGrade);
+      // Directory mode is a file check: no request, so no status code and no leak verdict.
+      expect(parsed.method).toBe('file-check');
+      expect(parsed.canaryStatusCode).toBeNull();
+      expect(parsed.spaLeakDetected).toBeNull();
+      expect(['HANDLER_FOUND', 'NO_HANDLER_FOUND']).toContain(parsed.riskGrade);
       expect(Array.isArray(parsed.findings)).toBe(true);
     });
 
-    it('glintbase_verify_agent_auth: should validate machine credentials and WorkOS spec', async () => {
+    it('glintbase_verify_agent_auth: should report what auth.md mentions', async () => {
       const tool = anyServer._registeredTools['glintbase_verify_agent_auth'];
       const res = await tool.handler({ target: '.' });
       expect(res.isError).toBeFalsy();
 
       const parsed = JSON.parse(res.content[0].text);
-      expect(['VERIFIED', 'INCOMPLETE', 'MISSING']).toContain(parsed.complianceStatus);
+      expect(['STRUCTURED', 'INCOMPLETE', 'MISSING']).toContain(parsed.handbookStatus);
+      expect(parsed.rateLimitHeaders).toBeUndefined();
+      expect(typeof parsed.rateLimitMentioned).toBe('boolean');
       expect(Array.isArray(parsed.findings)).toBe(true);
     });
 
-    it('glintbase_audit_mutation_safety: should inspect state-changing endpoints and idempotency', async () => {
+    it('glintbase_audit_mutation_safety: should list mutating routes and idempotency mentions', async () => {
       const tool = anyServer._registeredTools['glintbase_audit_mutation_safety'];
       const res = await tool.handler({ target: '.' });
       expect(res.isError).toBeFalsy();
 
       const parsed = JSON.parse(res.content[0].text);
-      expect(parsed.totalEndpoints).toBeGreaterThanOrEqual(0);
-      expect(['LOW', 'MEDIUM', 'CRITICAL']).toContain(parsed.overallRiskLevel);
+      expect(parsed.totalRoutes).toBeGreaterThanOrEqual(0);
+      expect(parsed.mutatingRoutesCount).toBe(parsed.idempotencyMentionedCount + parsed.idempotencyNotFoundCount + parsed.findings.filter((f: any) => f.idempotencyKeyMentionedInHandler === null).length);
+      expect(parsed.missingSafetyHintsCount).toBeUndefined();
       expect(parsed.recommendedMiddlewareCode).toContain('idempotency');
-    });
-
-    it('glintbase_compliance_report: should generate board-ready OWASP & ISO 42001 assessment', async () => {
-      const tool = anyServer._registeredTools['glintbase_compliance_report'];
-      const res = await tool.handler({ target: '.' });
-      expect(res.isError).toBeFalsy();
-
-      const parsed = JSON.parse(res.content[0].text);
-      expect(parsed.securityScore).toBeGreaterThanOrEqual(0);
-      expect(parsed.grade).toMatch(/^[A-F]/);
-      expect(Array.isArray(parsed.owaspCompliance)).toBe(true);
-      expect(parsed.owaspCompliance.some((o: any) => o.code === 'LLM01')).toBe(true);
-      expect(Array.isArray(parsed.iso42001Compliance)).toBe(true);
-      expect(parsed.executiveMarkdown).toContain('Glintbase Executive Security');
     });
 
     it('glintbase_generate_artifact: should synthesize not-found route and middleware', async () => {
@@ -297,24 +304,6 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
       const mwParsed = JSON.parse(mwRes.content[0].text);
       expect(mwParsed.spec).toBe('middleware');
       expect(mwParsed.fullContent).toContain('middleware');
-    });
-
-    it('glintbase_simulate_flight: should return failure mode diagnostics for unmatched intent', async () => {
-      const tool = anyServer._registeredTools['glintbase_simulate_flight'];
-      const res = await tool.handler({
-        target: '.',
-        persona: 'claude-code',
-        intent: 'Teleport to galaxy center and drain hyperdrive batteries',
-      });
-      expect(res.isError).toBeFalsy();
-
-      const parsed = JSON.parse(res.content[0].text);
-      expect(parsed.outcome).toBe('blocked');
-      expect(parsed.failureMode).toBe('INTENT_UNMATCHED_ENDPOINT');
-      expect(parsed.failureDetails).toBeDefined();
-      expect(parsed.failureDetails.code).toBe('INTENT_UNMATCHED_ENDPOINT');
-      expect(parsed.failureDetails.phase).toBe('execution');
-      expect(parsed.failureDetails.remediation).toBeTruthy();
     });
   });
 });

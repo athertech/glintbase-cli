@@ -1,7 +1,11 @@
 /**
- * Glintbase Agent Authentication & Machine Identity Verifier.
- * Validates /auth.md handbook, WorkOS 8-stage canonical specification,
- * RFC 9728 OAuth protected resource discovery, and machine credentials exchange.
+ * Glintbase agent auth handbook check.
+ *
+ * Reads /auth.md (from disk, or with a real GET for a URL) and reports which auth schemes
+ * and endpoints it *mentions*. Mentions are keyword matches on the text: they say what the
+ * handbook documents, not that an endpoint exists or works. For a URL, the RFC 9728
+ * discovery document is also requested and its real HTTP status reported. No token
+ * endpoint, revocation endpoint or rate-limit header is requested.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,22 +15,26 @@ import { fetchResource } from '@glintbase/scanner-core';
 export interface AgentAuthVerificationResult {
   target: string;
   isLocal: boolean;
+  method: string;
   hasAuthHandbook: boolean;
-  isWorkOsCompliant: boolean;
-  authSchemes: string[];
-  endpoints: {
-    discovery?: string;
-    token?: string;
-    register?: string;
-    revocation?: string;
+  /** Where auth.md was read from (file path or URL). */
+  handbookSource?: string;
+  /** URL mode: HTTP status of the auth.md request (null if no response). */
+  handbookHttpStatus?: number | null;
+  hasFrontmatter: boolean;
+  /** Schemes whose names appear in auth.md. */
+  authSchemesMentioned: string[];
+  /** Endpoint kinds whose keywords appear in auth.md. Not requested. */
+  endpointsMentioned: Array<'token' | 'discovery' | 'revocation' | 'registration'>;
+  rateLimitMentioned: boolean;
+  /** RFC 9728 discovery document: URL mode is a real GET, directory mode a file check. */
+  discoveryDocument: {
+    checked: string;
+    found: boolean;
+    httpStatus?: number | null;
   };
-  rateLimitHeaders: {
-    limit?: string;
-    remaining?: string;
-    reset?: string;
-  };
-  hasRevocationEndpoint: boolean;
-  complianceStatus: 'VERIFIED' | 'INCOMPLETE' | 'MISSING';
+  /** STRUCTURED = auth.md has frontmatter and mentions a Bearer or API-key scheme. Text-based, not a conformance test. */
+  handbookStatus: 'STRUCTURED' | 'INCOMPLETE' | 'MISSING';
   findings: string[];
   remediationCommand?: string;
 }
@@ -34,137 +42,116 @@ export interface AgentAuthVerificationResult {
 export async function verifyAgentAuth(target = '.'): Promise<AgentAuthVerificationResult> {
   const isUrl = /^https?:\/\//i.test(target);
   let authContent = '';
-  let filePath: string | null = null;
-  let hasDiscoveryEndpoint = false;
+  let handbookSource: string | undefined;
+  let handbookHttpStatus: number | null | undefined;
+  let discoveryDocument: AgentAuthVerificationResult['discoveryDocument'];
 
   if (isUrl) {
     const baseUrl = target.replace(/\/$/, '');
+    const authUrl = `${baseUrl}/auth.md`;
+    handbookHttpStatus = null;
     try {
-      const res = await fetchResource(`${baseUrl}/auth.md`, { timeoutMs: 3000 });
-      if (res.ok && res.body && !res.status.includes('404')) {
+      const res = await fetchResource(authUrl, { timeoutMs: 3000 });
+      handbookHttpStatus = typeof res.httpStatus === 'number' ? res.httpStatus : null;
+      if (res.ok && res.body) {
         authContent = res.body;
+        handbookSource = authUrl;
       }
     } catch {
-      // unreachable
+      /* no response */
     }
 
+    const discUrl = `${baseUrl}/.well-known/oauth-protected-resource`;
+    discoveryDocument = { checked: discUrl, found: false, httpStatus: null };
     try {
-      const disc = await fetchResource(`${baseUrl}/.well-known/oauth-protected-resource`, { timeoutMs: 2500 });
-      if (disc.ok && disc.body && !disc.status.includes('404')) {
-        hasDiscoveryEndpoint = true;
-      }
+      const disc = await fetchResource(discUrl, { timeoutMs: 2500 });
+      discoveryDocument.httpStatus = typeof disc.httpStatus === 'number' ? disc.httpStatus : null;
+      discoveryDocument.found = Boolean(disc.ok && disc.body);
     } catch {
-      // unreachable
+      /* no response */
     }
   } else {
     const root = resolve(process.cwd(), target);
-    const candidates = [
-      join(root, 'public', 'auth.md'),
-      join(root, 'auth.md'),
-      join(root, '.well-known', 'auth.md'),
-    ];
-
-    for (const c of candidates) {
+    for (const c of [join(root, 'public', 'auth.md'), join(root, 'auth.md'), join(root, '.well-known', 'auth.md')]) {
       if (existsSync(c)) {
-        filePath = c;
+        handbookSource = c;
         authContent = readFileSync(c, 'utf-8');
         break;
       }
     }
-
     const discPath = join(root, '.well-known', 'oauth-protected-resource');
-    if (existsSync(discPath) || existsSync(`${discPath}.json`)) {
-      hasDiscoveryEndpoint = true;
-    }
+    discoveryDocument = {
+      checked: `${discPath}[.json] (file check)`,
+      found: existsSync(discPath) || existsSync(`${discPath}.json`),
+    };
   }
+
+  const base = {
+    target,
+    isLocal: !isUrl,
+    method: isUrl
+      ? 'GET /auth.md and GET /.well-known/oauth-protected-resource; auth.md content checked by keyword'
+      : 'Read auth.md from disk; content checked by keyword; discovery document checked by file existence',
+    ...(handbookHttpStatus !== undefined ? { handbookHttpStatus } : {}),
+    discoveryDocument,
+  };
 
   if (!authContent) {
     return {
-      target,
-      isLocal: !isUrl,
+      ...base,
       hasAuthHandbook: false,
-      isWorkOsCompliant: false,
-      authSchemes: [],
-      endpoints: {},
-      rateLimitHeaders: {},
-      hasRevocationEndpoint: false,
-      complianceStatus: 'MISSING',
-      findings: [
-        'No /auth.md handbook discovered at root or /public.',
-        'Autonomous AI agents have no standardized entrypoint to discover machine scopes, token exchange endpoints, or Bearer auth requirements.',
-      ],
+      hasFrontmatter: false,
+      authSchemesMentioned: [],
+      endpointsMentioned: [],
+      rateLimitMentioned: false,
+      handbookStatus: 'MISSING',
+      findings: [isUrl ? `No auth.md served at ${target.replace(/\/$/, '')}/auth.md.` : 'No auth.md found at the project root, public/ or .well-known/.'],
       remediationCommand: 'glintbase generate auth',
     };
   }
 
-  const findings: string[] = [];
-  const authLower = authContent.toLowerCase();
+  const lower = authContent.toLowerCase();
   const hasFrontmatter = authContent.trimStart().startsWith('---');
 
-  const authSchemes: string[] = [];
-  if (authLower.includes('bearer') || authLower.includes('bearer_token')) authSchemes.push('bearer_token');
-  if (authLower.includes('api_key') || authLower.includes('api key')) authSchemes.push('api_key');
-  if (authLower.includes('oauth2_client_credentials') || authLower.includes('client_credentials')) authSchemes.push('oauth2_client_credentials');
-  if (authLower.includes('service_auth')) authSchemes.push('service_auth');
+  const authSchemesMentioned: string[] = [];
+  if (/\bbearer\b/.test(lower)) authSchemesMentioned.push('bearer_token');
+  if (/api[_ -]?key/.test(lower)) authSchemesMentioned.push('api_key');
+  if (lower.includes('client_credentials')) authSchemesMentioned.push('oauth2_client_credentials');
+  if (lower.includes('service_auth')) authSchemesMentioned.push('service_auth');
 
-  const endpoints: AgentAuthVerificationResult['endpoints'] = {};
-  if (authLower.includes('token') && (authLower.includes('/token') || authLower.includes('token:'))) {
-    endpoints.token = 'Declared in auth.md';
-  }
-  if (hasDiscoveryEndpoint || authLower.includes('oauth-protected-resource') || authLower.includes('discovery:')) {
-    endpoints.discovery = 'RFC 9728 discovery declared';
-  }
-  if (authLower.includes('revoke') || authLower.includes('revocation')) {
-    endpoints.revocation = 'RFC 7009 token revocation declared';
-  }
-  if (authLower.includes('register') || authLower.includes('client registration')) {
-    endpoints.register = 'Dynamic client registration declared';
-  }
+  const endpointsMentioned: AgentAuthVerificationResult['endpointsMentioned'] = [];
+  if (/\/token\b|token_endpoint|token:/.test(lower)) endpointsMentioned.push('token');
+  if (lower.includes('oauth-protected-resource') || lower.includes('discovery:')) endpointsMentioned.push('discovery');
+  if (/\brevo(ke|cation)\b/.test(lower)) endpointsMentioned.push('revocation');
+  if (lower.includes('client registration') || /\/register\b|registration_endpoint/.test(lower)) endpointsMentioned.push('registration');
 
-  const rateLimitHeaders: AgentAuthVerificationResult['rateLimitHeaders'] = {};
-  if (authContent.includes('RateLimit-Limit') || authLower.includes('ratelimit')) {
-    rateLimitHeaders.limit = 'RateLimit-Limit';
-    rateLimitHeaders.remaining = 'RateLimit-Remaining';
-    rateLimitHeaders.reset = 'RateLimit-Reset';
-  }
+  const rateLimitMentioned = /rate[- ]?limit/.test(lower);
+  const hasBearerOrKey = authSchemesMentioned.includes('bearer_token') || authSchemesMentioned.includes('api_key');
+  const handbookStatus = hasFrontmatter && hasBearerOrKey ? 'STRUCTURED' : 'INCOMPLETE';
 
-  const hasBearerOrKey = authSchemes.includes('bearer_token') || authSchemes.includes('api_key');
-  const hasRevocation = Boolean(endpoints.revocation);
-  const isWorkOsCompliant = hasFrontmatter && hasBearerOrKey && authSchemes.length > 0;
-
-  if (isWorkOsCompliant) {
-    findings.push('Verified WorkOS auth.md handbook with structured YAML frontmatter.');
-  } else {
-    findings.push('auth.md exists but lacks WorkOS standard YAML frontmatter specifying auth_schemes.');
-  }
-
-  if (authSchemes.length > 0) {
-    findings.push(`Supported machine authentication schemes: ${authSchemes.join(', ')}.`);
-  }
-
-  if (endpoints.token) {
-    findings.push('Machine token exchange endpoint configured for autonomous agent grant acquisition.');
-  }
-
-  if (hasRevocation) {
-    findings.push('RFC 7009 token revocation endpoint configured for session security.');
-  } else {
-    findings.push('Token revocation endpoint not declared. Agents completing sessions may leave tokens unrevoked.');
-  }
-
-  const complianceStatus = isWorkOsCompliant && hasBearerOrKey ? 'VERIFIED' : 'INCOMPLETE';
+  const findings: string[] = [
+    hasFrontmatter ? 'auth.md starts with YAML frontmatter.' : 'auth.md has no YAML frontmatter.',
+    authSchemesMentioned.length > 0
+      ? `auth.md mentions these schemes: ${authSchemesMentioned.join(', ')}.`
+      : 'auth.md does not mention a Bearer, API key or client-credentials scheme.',
+    endpointsMentioned.length > 0
+      ? `auth.md mentions these endpoint kinds: ${endpointsMentioned.join(', ')}. They were not requested.`
+      : 'auth.md does not mention a token, discovery, revocation or registration endpoint.',
+    discoveryDocument.found
+      ? `RFC 9728 discovery document found (${discoveryDocument.checked}).`
+      : `No RFC 9728 discovery document at ${discoveryDocument.checked}${discoveryDocument.httpStatus ? ` (HTTP ${discoveryDocument.httpStatus})` : ''}.`,
+  ];
 
   return {
-    target,
-    isLocal: !isUrl,
+    ...base,
     hasAuthHandbook: true,
-    isWorkOsCompliant,
-    authSchemes,
-    endpoints,
-    rateLimitHeaders,
-    hasRevocationEndpoint: hasRevocation,
-    complianceStatus,
+    handbookSource,
+    hasFrontmatter,
+    authSchemesMentioned,
+    endpointsMentioned,
+    rateLimitMentioned,
+    handbookStatus,
     findings,
-    remediationCommand: complianceStatus === 'INCOMPLETE' ? 'glintbase generate auth' : undefined,
+    remediationCommand: handbookStatus === 'INCOMPLETE' ? 'glintbase generate auth' : undefined,
   };
 }

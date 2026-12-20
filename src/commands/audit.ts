@@ -1,7 +1,7 @@
 /**
  * CLI Command: glintbase audit [target] [options]
  * ARS 3.3 Agent Readiness audit, scored by @glintbase/scanner-core (the scan.glintbase.dev engine).
- * Claude Code / OpenCode HUD aesthetics, dynamic denominators, kind-aware MCP, and simulation.
+ * Claude Code / OpenCode HUD aesthetics, dynamic denominators and kind-aware MCP.
  */
 
 import { Command } from 'commander';
@@ -17,9 +17,6 @@ import { fetchResource } from '@glintbase/scanner-core';
 import { ARS_LABEL, CHECK_COUNT, CLI_VERSION } from '../version.js';
 import { brand } from '../output/banner.js';
 import { generateComprehensiveMarkdownReport } from '../output/markdownReport.js';
-import { ArsSandbox } from '../core/sandbox.js';
-import { runSimulation } from '../simulator/index.js';
-import { printSimulatorHud } from './simulate.js';
 import {
   printHeader,
   printStepTreeHeader,
@@ -37,8 +34,6 @@ export const auditCommand = new Command('audit')
   .argument('[target]', 'Target to audit: directory path (defaults to .) or live URL (http:// or https://)', '.')
   .option('--spec <standard>', `Audit standard: ars (full ${CHECK_COUNT} checks) | strict | core`, 'ars')
   .option('--kind <kind>', 'Force site kind: product | docs | ecommerce | auto', 'auto')
-  .option('--simulate', 'Run empirical agent simulation in-memory', false)
-  .option('--mode <mode>', 'Simulation mode: deterministic | live', 'deterministic')
   .option('-v, --verbose', `Display all ${CHECK_COUNT} check results line-by-line`, false)
   .option('--profile <profile>', 'Audit depth: quick | deep', 'deep')
   .option('--offline', 'Force offline deterministic AST & probe execution (no LLM calls)', false)
@@ -64,7 +59,6 @@ export const auditCommand = new Command('audit')
     const startTime = Date.now();
 
     let scorecard: Ars3Scorecard;
-    let simResult: any;
 
     if (!isUrl) {
       // 1. Codebase White-Box AST Mode
@@ -75,31 +69,10 @@ export const auditCommand = new Command('audit')
       scorecard = await runCodebaseArs3Audit(codebaseDir, {
         spec,
         kind,
-        simulate: opts.simulate,
         activeProvider,
         isAiActive,
         modelDisplayName: modelInfo.displayName,
       });
-
-      if (opts.simulate) {
-        simResult = await runSimulation({ target: codebaseDir, agent: 'claude-code', mode: opts.mode || 'deterministic' });
-        const isLiveMode = opts.mode === 'live';
-        const simSummary = isLiveMode
-          ? `Flight Simulator: ${simResult.telemetry.outcome.toUpperCase()} (${simResult.telemetry.totalTokensBurned} tokens burned, TTFTC ${simResult.telemetry.ttftcMs || simResult.telemetry.totalDurationMs}ms)`
-          : `Flight Simulator [Deterministic estimate]: ${simResult.telemetry.outcome.toUpperCase()} (${simResult.telemetry.totalTokensBurned} tokens heuristic)`;
-        scorecard.simulation = {
-          passed: simResult.telemetry.outcome === 'completed',
-          durationMs: simResult.telemetry.totalDurationMs,
-          summary: simSummary,
-          metrics: {
-            ragNavigationSteps: simResult.telemetry.steps.length,
-            authStagesResolved: simResult.telemetry.steps.find((s: any) => s.phase === 'auth')?.status === 'pass' ? 6 : 1,
-            toolsVerified: simResult.targetContext?.mcpTools?.length || 0,
-            tokenUsageEstimate: simResult.telemetry.totalTokensBurned,
-          },
-          details: simResult.telemetry.steps.map((s: any) => `[${s.phase.toUpperCase()}] ${s.action} - ${s.status.toUpperCase()}: ${s.details}`)
-        };
-      }
     } else {
       // 2. Live Remote URL Mode
       // The engine's URL policy (shared with scan.glintbase.dev) refuses loopback, private
@@ -157,26 +130,6 @@ export const auditCommand = new Command('audit')
         spec,
         kind,
       });
-
-      if (opts.simulate) {
-        simResult = await runSimulation({ target: effectiveTarget, agent: 'claude-code', mode: opts.mode || 'deterministic' });
-        const isLiveMode = opts.mode === 'live';
-        const simSummary = isLiveMode
-          ? `Flight Simulator: ${simResult.telemetry.outcome.toUpperCase()} (${simResult.telemetry.totalTokensBurned} tokens burned, TTFTC ${simResult.telemetry.ttftcMs || simResult.telemetry.totalDurationMs}ms)`
-          : `Flight Simulator [Deterministic estimate]: ${simResult.telemetry.outcome.toUpperCase()} (${simResult.telemetry.totalTokensBurned} tokens heuristic)`;
-        scorecard.simulation = {
-          passed: simResult.telemetry.outcome === 'completed',
-          durationMs: simResult.telemetry.totalDurationMs,
-          summary: simSummary,
-          metrics: {
-            ragNavigationSteps: simResult.telemetry.steps.length,
-            authStagesResolved: simResult.telemetry.steps.find((s: any) => s.phase === 'auth')?.status === 'pass' ? 6 : 1,
-            toolsVerified: simResult.targetContext?.mcpTools?.length || 0,
-            tokenUsageEstimate: simResult.telemetry.totalTokensBurned,
-          },
-          details: simResult.telemetry.steps.map((s: any) => `[${s.phase.toUpperCase()}] ${s.action} - ${s.status.toUpperCase()}: ${s.details}`)
-        };
-      }
 
       // Semantic Evaluations (AI or offline heuristic)
       const aiEvaluations: Record<string, any> = {};
@@ -304,23 +257,6 @@ export const auditCommand = new Command('audit')
     // Render AI Semantic Evaluations if available
     if (scorecard.aiEvaluations && Object.keys(scorecard.aiEvaluations).length > 0) {
       printAiEvaluationSummary(scorecard.aiEvaluations);
-    }
-
-    // Render Simulation results if enabled
-    if (simResult) {
-      printSimulatorHud(simResult.telemetry, simResult.counterfactual, {
-        target: effectiveTarget,
-        agentName: simResult.persona.name,
-        contextTokens: simResult.persona.maxContextTokens,
-        mode: opts.mode || 'deterministic',
-        intent: 'Audit Empirical Verification'
-      });
-    } else if (scorecard.simulation) {
-      console.log(`  ${brand.orange('◇')}  ${pc.bold('Empirical Agent Simulation Engine')}`);
-      for (const line of scorecard.simulation.details) {
-        console.log(`  ${pc.dim('│')}  ${line}`);
-      }
-      console.log(`  ${pc.dim('└')}  ${pc.cyan(scorecard.simulation.summary)}\n`);
     }
 
     // Render HUD Scorecard
