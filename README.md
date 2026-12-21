@@ -148,7 +148,7 @@ glintbase ci . --fail-under 75 --pr-drift
 ### 4. `glintbase mcp`
 Launch the official **Glintbase Model Context Protocol (MCP)** Server for AI coding agents (**Claude Code**, **Cursor**, **Windsurf**, **Antigravity**).
 
-Delivers **14 tools** and **7 bundled skills**. Every number a tool returns is either measured (a real HTTP request or file read) or labelled as an estimate with its method.
+Delivers **14 tools** and **9 bundled skills**. Every number a tool returns is either measured (a real HTTP request or file read) or labelled as an estimate with its method.
 
 ```bash
 # Default: Stdio transport for IDE integration (Claude Code, Cursor)
