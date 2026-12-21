@@ -26,7 +26,7 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
   });
 
   describe('1. Bundled Skills Registry & Disk Installer', () => {
-    it('should serve the 7 core skills with complete metadata and URIs', () => {
+    it('should serve all 9 core skills with complete metadata and URIs', () => {
       const expectedSkills = [
         'glintbase-agent-readiness',
         'living-artifacts-architect',
@@ -35,6 +35,8 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
         'webmcp-browser-integration',
         'zero-drift-ci-gate',
         'enterprise-agent-governance',
+        'token-tax-and-schema-optimizer',
+        'flight-simulator-replay',
       ];
       expect(Object.keys(BUNDLED_SKILLS).sort()).toEqual([...expectedSkills].sort());
 
@@ -60,10 +62,12 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
       expect(savedContent).toContain('Agent Authentication Handbook');
     });
 
-    it('should refuse withheld skills that document removed or unmeasured features', () => {
-      expect(BUNDLED_SKILLS['flight-simulator-replay']).toBeUndefined();
-      expect(BUNDLED_SKILLS['token-tax-and-schema-optimizer']).toBeUndefined();
-      expect(() => installSkillToDisk('flight-simulator-replay', testDir)).toThrowError(/not served/);
+    it('serves the corrected scanner-core skills without invented figures', () => {
+      const tokenSkill = BUNDLED_SKILLS['token-tax-and-schema-optimizer'].content;
+      expect(tokenSkill).not.toMatch(/12\.5/);
+      expect(tokenSkill).toContain('glintbase_measure_doc_size');
+      expect(BUNDLED_SKILLS['flight-simulator-replay'].content).toContain('hosted endpoint');
+      expect(BUNDLED_SKILLS['enterprise-agent-governance'].content).not.toMatch(/LLM0[78]|42001 A\./);
     });
 
     it('should throw an error when installing an unknown skill', () => {
@@ -79,7 +83,7 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
       expect(server).toBeDefined();
     });
 
-    it('should expose exactly the 14 tools and 7 prompts/resources on the server instance', () => {
+    it('should expose exactly the 14 tools and 9 prompts/resources on the server instance', () => {
       const server = createGlintbaseMcpServer();
       const anyServer = server as any;
 
@@ -109,14 +113,14 @@ describe('Glintbase MCP Server & Bundled Skills Suite', () => {
 
       // Check registered prompts
       const promptNames = Object.keys(anyServer._registeredPrompts || {});
-      expect(promptNames.length).toBe(7);
+      expect(promptNames.length).toBe(9);
       expect(promptNames).toContain('optimize-glintbase-agent-readiness');
       expect(promptNames).toContain('optimize-streamable-mcp-builder');
       expect(promptNames).toContain('optimize-enterprise-agent-governance');
 
       // Check registered resources
       const resourceKeys = Object.keys(anyServer._registeredResources || {});
-      expect(resourceKeys.length).toBe(7);
+      expect(resourceKeys.length).toBe(9);
       expect(resourceKeys).toContain('skill://glintbase/agent-readiness');
       expect(resourceKeys).toContain('skill://glintbase/agent-auth');
       expect(resourceKeys).toContain('skill://glintbase/agent-governance');

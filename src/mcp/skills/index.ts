@@ -3,9 +3,8 @@
  * The skill content comes from @glintbase/scanner-core, the single copy shared with
  * scan.glintbase.dev and @glintbase/mcp.
  *
- * The CLI withholds the scanner-core skills listed in WITHHELD_SKILLS: they document the
- * removed flight simulator or state figures nothing measured. Re-include them once
- * scanner-core ships corrected copies.
+ * WITHHELD_SKILLS lists scanner-core skills the CLI must not serve, with the reason. It is
+ * empty since scanner-core 3.5.2 corrected the two skills withheld in CLI 4.0.0.
  */
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -18,10 +17,7 @@ import { BUNDLED_SKILLS as CORE_BUNDLED_SKILLS, type BundledSkill } from '@glint
 export type { BundledSkill };
 
 /** scanner-core skills the CLI does not serve, with the reason. */
-export const WITHHELD_SKILLS: Record<string, string> = {
-  'flight-simulator-replay': 'Documents glintbase_simulate_flight, which was removed because it reported results it never measured.',
-  'token-tax-and-schema-optimizer': 'States unmeasured figures (e.g. sites "regularly exceed 12.5x" bloat).',
-};
+export const WITHHELD_SKILLS: Record<string, string> = {};
 
 export const BUNDLED_SKILLS: Record<string, BundledSkill> = Object.fromEntries(
   Object.entries(CORE_BUNDLED_SKILLS).filter(([name]) => !(name in WITHHELD_SKILLS))
