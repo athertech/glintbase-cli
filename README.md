@@ -1,8 +1,8 @@
 # @glintbase/cli
 
-> **Glintbase Agent Harness (ARS 3.3)** — Autonomous Agent-Readiness Auditor & CI Drift Shield.
+> **Glintbase Agent Harness (ARS 3.4)** — Autonomous Agent-Readiness Auditor & CI Drift Shield.
 >
-> Scores with [`@glintbase/scanner-core`](https://www.npmjs.com/package/@glintbase/scanner-core), the same ARS 3.3 engine as [scan.glintbase.dev](https://scan.glintbase.dev).
+> Scores with [`@glintbase/scanner-core`](https://www.npmjs.com/package/@glintbase/scanner-core), the same ARS 3.4 engine as [scan.glintbase.dev](https://scan.glintbase.dev).
 
 [![Version](https://img.shields.io/npm/v/@glintbase/cli.svg?style=flat&color=3b82f6)](https://www.npmjs.com/package/@glintbase/cli)
 [![Smithery Badge](https://smithery.ai/badge/@glintbase/cli)](https://smithery.ai/server/@glintbase/cli)
@@ -32,7 +32,7 @@ Many web services break in predictable ways when agents use them:
 Run directly with `npx` (no global install required):
 
 ```bash
-# Run a full ARS 3.3 audit against any public URL
+# Run a full ARS 3.4 audit against any public URL
 npx @glintbase/cli audit https://api.example.com
 
 # Or audit your local codebase
@@ -47,7 +47,7 @@ npm install -g @glintbase/cli
 
 ### Install Agent Skills (skills.sh)
 
-Install the 8 official Glintbase ARS 3.0 playbooks directly into your agent environment (Claude Code, Cursor, Windsurf, Antigravity):
+Install the 7 official Glintbase playbooks directly into your agent environment (Claude Code, Cursor, Windsurf, Antigravity):
 
 ```bash
 npx skills add athertech/glintbase-cli
@@ -55,7 +55,7 @@ npx skills add athertech/glintbase-cli
 
 | Playbook | Command / Directory | Description |
 |---|---|---|
-| **`agent-readiness`** | `skills/agent-readiness` | Master framework for auditing, scoring, and optimizing web apps across 6 ARS 3.0 pillars |
+| **`agent-readiness`** | `skills/agent-readiness` | Master framework for auditing, scoring, and optimizing web apps across the 4 ARS 3.4 layers |
 | **`living-artifacts`** | `skills/living-artifacts` | Design specifications for `llms.txt`, `llms-full.txt`, and `ard.json` machine entrypoints |
 | **`agent-auth`** | `skills/agent-auth` | Machine authentication handbook, WorkOS `auth.md`, and OAuth2 client credentials |
 | **`streamable-mcp`** | `skills/streamable-mcp` | Production streamable HTTP MCP server architecture under Anthropic MCP standard |
@@ -64,6 +64,17 @@ npx skills add athertech/glintbase-cli
 | **`ci-drift-shield`** | `skills/ci-drift-shield` | Automated GitHub Actions workflow to block score regressions and post interactive PR comments |
 
 ---
+
+## Score version: ARS 3.4
+
+- `@glintbase/cli` 4.0.1 depends on `@glintbase/scanner-core` `^3.5.2`, so a fresh install resolves scanner-core 3.6.0
+  and scores with **ARS 3.4** (`score_version: ars-3.4.0`, 124 registered checks in 4 layers: Discovery,
+  Access & Understanding, Usability & Interoperability, Payments). `glintbase --version` prints the score version
+  and engine version in use.
+- **MCP probing is canary-only.** The scanner lists a server's tools and sends one call to a tool name that cannot
+  exist; it never calls a real tool on someone else's MCP server. Checks that would need a real tool call
+  (such as `mcp-honest-schemas`) are never measured and stay out of the score.
+- Scores are not comparable across score versions; compare `score_version` before comparing numbers.
 
 ## What's new in 3.3.0: one engine for CLI and web
 
@@ -82,7 +93,7 @@ npx skills add athertech/glintbase-cli
 ## Core Commands
 
 ### 1. `glintbase audit [target]`
-Executes the comprehensive **ARS 3.3** (Agent Readiness Standard) audit across the 137 registered checks and 4 operational layers with dynamic denominator scoring. Every score reports its `score_version` and evidence coverage (how many checks could actually be measured):
+Executes the comprehensive **ARS 3.4** (Agent Readiness Standard) audit across the 124 registered checks and 4 operational layers with dynamic denominator scoring. Every score reports its `score_version` and evidence coverage (how many checks could actually be measured):
 - **Layer 1: Discovery** (`robots.txt`, `ard.json`, agent prompt rules, Wikidata claims).
 - **Layer 2: Access & Understanding** (No-JS SSR density, `llms.txt`, `Accept: text/markdown`, Anti-SPA 404 canaries).
 - **Layer 3: Usability & Interoperability** (Streamable HTTP MCP, typed tool schemas, WorkOS `auth.md`, RFC 9728).
@@ -192,7 +203,7 @@ glintbase mcp lint https://api.example.com/api/mcp --json
 ```
 
 #### The 14 MCP Tools Available to Your Agent:
-- `glintbase_audit`: Full ARS 3.3 audit across 4 layers (Discovery, Access, Usability, Payments), with `score_version` and evidence coverage.
+- `glintbase_audit`: Full ARS 3.4 audit across 4 layers (Discovery, Access, Usability, Payments), with `score_version` and evidence coverage.
 - `glintbase_get_score`: Compact score card.
 - `glintbase_discover_surfaces`: Which agent entrypoint files exist in a codebase (`robots.txt`, `llms.txt`, `auth.md`, `ard.json`, `/api/mcp`, WebMCP, OpenAPI).
 - `glintbase_measure_doc_size`: Bytes and characters of each markdown doc, read from disk, plus an estimated token count (chars / 4, labelled as an estimate). A cost is shown only if you pass a price.
@@ -233,7 +244,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Run Glintbase ARS 3.3 Quality Gate
+      - name: Run Glintbase ARS 3.4 Quality Gate
         uses: ./action.yml
         with:
           target: '.'
@@ -243,7 +254,7 @@ jobs:
 ```
 
 Every pull request receives a sticky Markdown comment highlighting:
-- ARS 3.3 Composite Score & Grade.
+- ARS 3.4 Composite Score & Grade.
 - Score drift delta against the base branch (`+8 pts` or `-12 pts`).
 - Committable GitHub suggestions ready for 1-click merge.
 
@@ -251,7 +262,7 @@ Every pull request receives a sticky Markdown comment highlighting:
 
 ## Specifications & Standards Supported
 
-- **ARS 3.3**: Dynamic-denominator Agent Readiness Standard (137 checks), via `@glintbase/scanner-core`.
+- **ARS 3.4**: Dynamic-denominator Agent Readiness Standard (124 checks), via `@glintbase/scanner-core`.
 - **Model Context Protocol (MCP)**: Streamable HTTP and SSE transports (Anthropic spec 2024-11-05).
 - **W3C WebMCP**: Browser-native `window.modelContext` and dynamic `registerTool` client architecture.
 - **Agentic Resource Discovery (ARD)**: Specification v0.91 (`.well-known/ard.json`).
@@ -294,7 +305,7 @@ without saving (keeps `package.json` on the semver range):
 
 ```bash
 (cd ../glintscanner/core && npm run build && npm pack --pack-destination /tmp)
-npm install --no-save /tmp/glintbase-scanner-core-3.3.0.tgz
+npm install --no-save /tmp/glintbase-scanner-core-3.6.0.tgz
 ```
 
 ### Publishing to npm

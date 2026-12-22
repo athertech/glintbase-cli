@@ -1,7 +1,7 @@
 {
   "name": "@glintbase/cli",
   "version": "4.0.1",
-  "description": "Glintbase Agent Harness — autonomous agent-readiness auditor (ARS 3.3, same engine as scan.glintbase.dev) & CI drift shield",
+  "description": "Glintbase Agent Harness — autonomous agent-readiness auditor (ARS 3.4, same engine as scan.glintbase.dev) & CI drift shield",
   "license": "Apache-2.0",
   "author": "Glintbase <info@glintbase.xyz>",
   "homepage": "https://glintbase.xyz",
@@ -24,7 +24,7 @@
     "cli",
     "agent-readiness",
     "agent-harness",
-    "ars-3.3",
+    "ars-3.4",
     "mcp",
     "webmcp",
     "llms-txt",

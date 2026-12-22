@@ -8,6 +8,7 @@ import { generateCommand } from '../src/commands/remediate.js';
 import { auditCommand } from '../src/commands/audit.js';
 import { fixCommand } from '../src/commands/fix.js';
 import { ciCommand, formatGitHubStepSummary } from '../src/commands/ci.js';
+import { ARS_LABEL } from '../src/version.js';
 
 describe('CLI Commands: init, doctor, generate, and audit', () => {
   const testWorkspace = join(process.cwd(), 'tests', 'fixtures', 'test-commands-workspace');
@@ -151,7 +152,7 @@ describe('CLI Commands: init, doctor, generate, and audit', () => {
 
       await auditCommand.parseAsync(['node', 'test', '.', '--format', 'markdown']);
 
-      expect(loggedOutput).toContain('# Glintbase Agent Readiness Report (ARS 3.3)');
+      expect(loggedOutput).toContain(`# Glintbase Agent Readiness Report (${ARS_LABEL})`);
       expect(loggedOutput).toContain('Executive Summary & Scorecard');
       expect(loggedOutput).toContain('Layer-by-Layer Health Breakdown');
       expect(loggedOutput).toContain('Layer 1: Discovery');
@@ -181,7 +182,7 @@ describe('CLI Commands: init, doctor, generate, and audit', () => {
 
       expect(existsSync(reportFile)).toBe(true);
       const content = readFileSync(reportFile, 'utf-8');
-      expect(content).toContain('# Glintbase Agent Readiness Report (ARS 3.3)');
+      expect(content).toContain(`# Glintbase Agent Readiness Report (${ARS_LABEL})`);
       expect(content).toContain('Executive Summary & Scorecard');
       expect(content).toContain('Layer 1: Discovery');
     });
@@ -205,12 +206,12 @@ describe('CLI Commands: init, doctor, generate, and audit', () => {
       expect(existsSync(join(testWorkspace, 'robots.txt'))).toBe(true);
 
       const log = execSync('git log -n 1 --oneline', { cwd: testWorkspace, encoding: 'utf-8' });
-      expect(log).toContain('autonomous ARS 3.3 remediation');
+      expect(log).toContain(`autonomous ${ARS_LABEL} remediation`);
     });
   });
 
   describe('glintbase ci', () => {
-    it('formats ARS 3.3 GitHub Step Summary with layer breakdown and suggestions', () => {
+    it('formats ARS GitHub Step Summary with layer breakdown and suggestions', () => {
       const summary = formatGitHubStepSummary({
         score: 82,
         failUnder: 75,
@@ -227,7 +228,7 @@ describe('CLI Commands: init, doctor, generate, and audit', () => {
         ],
       });
 
-      expect(summary).toContain('# 🤖 Glintbase Agent-Readiness CI Gate Report (ARS 3.3)');
+      expect(summary).toContain(`# 🤖 Glintbase Agent-Readiness CI Gate Report (${ARS_LABEL})`);
       expect(summary).toContain('82 / 100');
       expect(summary).toContain('Layer 1: Discovery');
       expect(summary).toContain('Committable PR Review Suggestions');

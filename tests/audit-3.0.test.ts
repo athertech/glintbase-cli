@@ -1,5 +1,5 @@
 /**
- * ARS audit engine tests, run against @glintbase/scanner-core (ARS 3.3).
+ * ARS audit engine tests, run against @glintbase/scanner-core (ARS 3.4).
  * The registry in the package is the source of truth for counts and check ids.
  */
 
@@ -13,9 +13,9 @@ import { inspectMiddleware } from '../src/ast/inspectors/middlewareInspector.js'
 import { inspectRouteAst } from '../src/ast/inspectors/routeAstInspector.js';
 import { inspectCanaryRoutes } from '../src/ast/inspectors/canaryRouteInspector.js';
 
-describe('ARS 3.3 Check Taxonomy & Registry (137 Checks)', () => {
-  it('registers exactly 137 open protocol checks across 4 layers', () => {
-    expect(ALL_CHECKS.length).toBe(137);
+describe('ARS 3.4 Check Taxonomy & Registry (124 Checks)', () => {
+  it('registers exactly 124 open protocol checks across 4 layers', () => {
+    expect(ALL_CHECKS.length).toBe(124);
     expect(getAllChecks().length).toBe(ALL_CHECKS.length);
     expect(CHECK_COUNT).toBe(ALL_CHECKS.length);
 
@@ -24,9 +24,9 @@ describe('ARS 3.3 Check Taxonomy & Registry (137 Checks)', () => {
     const l3 = getChecksForLayer('usability');
     const l4 = getChecksForLayer('payments');
 
-    expect(l1.length).toBe(18);
-    expect(l2.length).toBe(47);
-    expect(l3.length).toBe(66);
+    expect(l1.length).toBe(14);
+    expect(l2.length).toBe(43);
+    expect(l3.length).toBe(61);
     expect(l4.length).toBe(6);
     expect(l1.length + l2.length + l3.length + l4.length).toBe(ALL_CHECKS.length);
   });
@@ -38,9 +38,9 @@ describe('ARS 3.3 Check Taxonomy & Registry (137 Checks)', () => {
     expect(scorecard.evidence?.checksRegistered).toBe(ALL_CHECKS.length);
   });
 
-  it('filters 12 essential checks for --spec core', () => {
+  it('filters 11 essential checks for --spec core', () => {
     const coreChecks = getChecksForSpec('core');
-    expect(coreChecks.length).toBe(12);
+    expect(coreChecks.length).toBe(11);
     const ids = coreChecks.map(c => c.id);
     expect(ids).toContain('robots-ai-policy-quality');
     expect(ids).toContain('anti-spa-404');

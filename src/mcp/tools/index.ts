@@ -1,10 +1,10 @@
 /**
- * Glintbase MCP Tool Suite (ARS 3.3 engine via @glintbase/scanner-core)
+ * Glintbase MCP Tool Suite (ARS 3.4 engine via @glintbase/scanner-core)
  *
  * 14 MCP tools. Every number they return is either measured (a real HTTP request or a
  * real file read) or labelled as an estimate with its method. Nothing is simulated.
  *
- * 1.  glintbase_audit                 Full ARS 3.3 audit (AST + live probes, dynamic denominator)
+ * 1.  glintbase_audit                 Full ARS 3.4 audit (AST + live probes, dynamic denominator)
  * 2.  glintbase_get_score             Compact score card
  * 3.  glintbase_discover_surfaces     Which agent entrypoint files exist in a codebase
  * 4.  glintbase_measure_doc_size      Per-file size of markdown docs (bytes, chars, estimated tokens)

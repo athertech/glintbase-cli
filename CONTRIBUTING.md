@@ -1,6 +1,6 @@
 ﻿# Contributing to @glintbase/cli
 
-Thank you for your interest in contributing to Glintbase! This repository contains `@glintbase/cli` — the autonomous agent-readiness auditor (ARS 3.3) and CI drift shield.
+Thank you for your interest in contributing to Glintbase! This repository contains `@glintbase/cli` — the autonomous agent-readiness auditor (ARS 3.4) and CI drift shield.
 
 ---
 
@@ -46,7 +46,7 @@ src/
 ├── ast/                 # AST parsers and generator templates (llms.txt, auth.md, ard.json, etc.)
 ├── commands/            # CLI commands (audit, fix, ci, mcp)
 ├── core/                # Core audit runner & protocol probes
-│   ├── probes/          # Discovery, Access, and Usability ARS 3.0 probes
+│   ├── probes/          # Discovery, Access, and Usability probes
 │   ├── security/        # Canary check, auth.md check, mutation route inventory
 │   ├── sandbox.ts       # In-memory virtual AST sandbox
 │   └── urlPolicy.ts     # Target URL resolution & SSRF protection

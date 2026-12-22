@@ -1,5 +1,5 @@
 /**
- * In-Memory ARS 3.3 Verification Sandbox.
+ * In-Memory ARS 3.4 Verification Sandbox.
  * Specification: GLINTBASE_AUDIT_3_0_UPGRADE_SPEC.md (Section 5)
  *
  * Holds proposed artifacts in an in-memory virtual filesystem and runs static

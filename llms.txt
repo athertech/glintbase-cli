@@ -1,4 +1,4 @@
-# Glintbase Agent Harness (ARS 3.0)
+# Glintbase Agent Harness (ARS 3.4)
 
 > Autonomous agent-readiness auditor, living artifact generator & CI quality gate.
 

@@ -8,6 +8,7 @@
 import pc from 'picocolors';
 import { detectFramework } from '../ast/frameworkDetector.js';
 import { getEffectiveModelInfo } from '../config.js';
+import { ARS_LABEL } from '../version.js';
 
 // Glintbase Brand Color Palette (Solar Neon Red-Orange #FF3300)
 export const brand = {
@@ -131,7 +132,7 @@ export function renderStartupScreen(options: {
 
   // 4. Key Commands Reference
   const cmds = [
-    `  ${brand.orangeBold('glintbase audit')}       ${pc.dim('Run full ARS 2.0 readiness audit on codebase or URL')}`,
+    `  ${brand.orangeBold('glintbase audit')}       ${pc.dim(`Run full ${ARS_LABEL} readiness audit on codebase or URL`)}`,
     `  ${brand.orangeBold('glintbase fix')}         ${pc.dim('Autonomously remediate agent gaps (deterministic or --ai)')}`,
     `  ${brand.orangeBold('glintbase doctor')}      ${pc.dim('Check system, framework, and manifest surface health')}`,
     `  ${brand.orangeBold('glintbase generate')}    ${pc.dim('Generate living agent specifications (robots, llms, mcp)')}`,
@@ -161,7 +162,7 @@ export function renderCommandHeader(title: string, target?: string): void {
   if (target) {
     console.log(padBoxLine(`  ${pc.dim('Target    :')} ${pc.bold(pc.white(target))}`, width));
   }
-  console.log(padBoxLine(`  ${pc.dim('Harness   :')} ${brand.amber('ARS 2.0 Benchmark Engine')} · ${pc.dim('Living Artifacts Swarm')}`, width));
+  console.log(padBoxLine(`  ${pc.dim('Harness   :')} ${brand.amber('Glintbase Agent Harness')} · ${pc.dim('Living Artifacts Swarm')}`, width));
   console.log(brand.border('╰' + '─'.repeat(width - 2) + '╯'));
   console.log('');
 }

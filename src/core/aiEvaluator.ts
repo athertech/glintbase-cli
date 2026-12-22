@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 import type { ModelProvider } from '../harness/providers/interface.js';
+import { ARS_LABEL } from '../version.js';
 
 export interface SemanticEvaluationResult {
   passed: boolean;
@@ -167,7 +168,7 @@ export async function evaluateArtifactSemantics(
     return evaluateOfflineHeuristic(artifactType, content);
   }
 
-  const systemPrompt = `You are the Glintbase ARS 3.3 Agent Readiness Evaluator.
+  const systemPrompt = `You are the Glintbase ${ARS_LABEL} Agent Readiness Evaluator.
 Your role is to rigorously evaluate developer documentation, API schemas, and protocol files
 for autonomous AI agents (Claude Code, Cursor, Windsurf, Devin, autonomous LLM swarms).
 Score objectively from 0 to 100 based on whether an autonomous agent can understand and act upon this artifact without hallucination.

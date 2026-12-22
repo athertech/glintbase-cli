@@ -31,6 +31,7 @@ import { runReActAgent } from '../harness/reactAgent.js';
 import { ArsSandbox } from '../core/sandbox.js';
 import { runCodebaseArs3Audit } from '../core/codebaseAudit.js';
 import { executeCodebaseAudit } from '../session/agentBrain.js';
+import { ARS_LABEL } from '../version.js';
 import { isGitRepository, ensureBranch, commitChanges, generatePrSnippet } from '../core/git.js';
 import {
   DiscoverySubagent,
@@ -417,7 +418,7 @@ export const fixCommand = new Command('fix')
       console.log(pc.green(`  ✦ Successfully applied ${appliedCount} remediation(s)!`));
 
       if (targetBranchName && appliedFiles.length > 0) {
-        const commitMsg = 'chore(agent-readiness): autonomous ARS 3.3 remediation via Glintbase [skip ci]';
+        const commitMsg = `chore(agent-readiness): autonomous ${ARS_LABEL} remediation via Glintbase [skip ci]`;
         const committed = commitChanges(appliedFiles, commitMsg, cwd);
         if (committed) {
           console.log(pc.green(`  ✔ Committed ${appliedFiles.length} file(s) to branch '${targetBranchName}'.`));
@@ -431,7 +432,7 @@ export const fixCommand = new Command('fix')
         }
       }
 
-      console.log(pc.dim('  Re-evaluating agent readiness score via authentic ARS 3.3 AST audit...'));
+      console.log(pc.dim(`  Re-evaluating agent readiness score via ${ARS_LABEL} codebase audit...`));
       const scorecard = await runCodebaseArs3Audit(cwd);
       const hudLayers = [
         {

@@ -1,5 +1,5 @@
 /**
- * Glintbase MCP Server Engine (ARS 3.3)
+ * Glintbase MCP Server Engine (ARS 3.4)
  *
  * Implements the Anthropic Model Context Protocol server exposing:
  * - 14 glintbase_* agent tools (see tools/index.ts)
