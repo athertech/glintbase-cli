@@ -300,7 +300,16 @@ export const auditCommand = new Command('audit')
       }
       console.log(`  Run ${brand.orangeBold('glintbase fix')} to apply verified remediations automatically.\n`);
     } else {
-      console.log(pc.green(`  ✦ Codebase is fully compliant with ${ARS_LABEL} Living Agent standards!\n`));
+      // Only claim a clean result when no scored check is still open: a site can have zero
+      // listed remediations and still carry warnings (e.g. an 85/B with 21 warnings).
+      const openChecks = (scorecard.results || []).filter(
+        (r: any) => !r.isBonus && (r.status === 'warn' || r.status === 'fail'),
+      ).length;
+      if (openChecks === 0) {
+        console.log(pc.green(`  ✦ Every scored ${ARS_LABEL} check passed (${scorecard.score}/100, ${scorecard.grade}).\n`));
+      } else {
+        console.log(pc.yellow(`  No automatic remediations available. ${openChecks} scored check(s) still warn or fail; see the evidence above (${scorecard.score}/100, ${scorecard.grade}).\n`));
+      }
     }
 
     // Comprehensive Markdown Report Generation (File Export)
