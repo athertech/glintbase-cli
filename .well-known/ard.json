@@ -1,23 +1,34 @@
 {
-  "$schema": "https://ard.glintbase.com/v0.91/schema.json",
-  "version": "0.91",
   "name": "@glintbase/cli",
-  "endpoints": {
-    "documentation": "/llms.txt",
-    "fullDocumentation": "/llms-full.txt",
-    "robots": "/robots.txt",
-    "auth": "/auth.md",
-    "mcp": "/api/mcp",
-    "oauthMetadata": "/.well-known/oauth-protected-resource"
-  },
-  "capabilities": {
-    "mcp": true,
-    "webmcp": true,
-    "contentNegotiation": true,
-    "markdownOutput": true
-  },
-  "trustManifest": {
-    "signedBy": "Glintbase Autonomous Registry",
-    "algorithm": "ed25519"
-  }
+  "description": "Glintbase Agent Harness: command-line Agent Readiness Score (ARS) auditor, CI gate and local MCP server.",
+  "entries": [
+    {
+      "identifier": "glintbase-cli:llms-txt",
+      "displayName": "llms.txt index",
+      "type": "llms-txt",
+      "mediaType": "text/plain",
+      "url": "/llms.txt"
+    },
+    {
+      "identifier": "glintbase-cli:readme",
+      "displayName": "README",
+      "type": "documentation",
+      "mediaType": "text/markdown",
+      "url": "/README.md"
+    },
+    {
+      "identifier": "glintbase-cli:auth",
+      "displayName": "Authentication (none required)",
+      "type": "documentation",
+      "mediaType": "text/markdown",
+      "url": "/auth.md"
+    },
+    {
+      "identifier": "glintbase-cli:npm",
+      "displayName": "npm package",
+      "type": "package",
+      "mediaType": "text/html",
+      "url": "https://www.npmjs.com/package/@glintbase/cli"
+    }
+  ]
 }
