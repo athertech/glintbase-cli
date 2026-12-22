@@ -490,7 +490,7 @@ export async function executeAuthenticFix(cwd: string = process.cwd()): Promise<
       content: [
         `Detected Framework : ${pc.bold(profile.name)}`,
         pc.green('✦ All agent-ready specifications are already in place!'),
-        pc.dim('Workspace is fully compliant with ARS 2.0 standards.'),
+        pc.dim('No remediation artifacts are missing from this workspace.'),
       ],
       durationMs,
       badge: `[A] AST · Zero Gaps · ${durationMs}ms`,
@@ -664,7 +664,7 @@ export function executeCodebaseAudit(cwd: string = process.cwd()): BrainResponse
       '',
       remediations.length > 0
         ? `${pc.yellow(`Found ${remediations.length} living spec remediation(s):`)}\n${remediations.map(r => `  • ${r}`).join('\n')}\n\nType ${brand.orangeBold('/fix')} to generate and apply these artifacts automatically.`
-        : pc.green('✓ Codebase fully compliant with ARS 2.0 Living Agent standards!'),
+        : pc.green('✓ No living spec remediations found for this codebase.'),
     ],
     durationMs,
     badge: `[C] Codebase · ${profile.name} · ${durationMs}ms`,
