@@ -4,7 +4,7 @@
   "description": "Glintbase Agent Harness — autonomous agent-readiness auditor (ARS 3.4, same engine as scan.glintbase.dev) & CI drift shield",
   "license": "Apache-2.0",
   "author": "Glintbase <info@glintbase.xyz>",
-  "homepage": "https://glintbase.xyz",
+  "homepage": "https://glintbase.dev",
   "type": "module",
   "bin": {
     "glintbase": "dist/index.js",
